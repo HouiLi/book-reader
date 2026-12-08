@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Reader</title>
+  <style>
+    :root {
+      --bg: #f7f4ed;
+      --text: #2c2925;
+      --card-bg: #ffffff;
+      --primary: #990000;
+      --border-color: rgba(0, 0, 0, 0.08);
+      --note-bg: rgba(0, 0, 0, 0.025);
+      --font-size: 18px;
+      --line-height: 1.8;
+    }
+    body.dark-mode {
+      --bg: #1c1c1e;
+      --text: #e5e5ea;
+      --card-bg: #2c2c2e;
+      --primary: #ff453a;
+      --border-color: rgba(255, 255, 255, 0.12);
+      --note-bg: rgba(255, 255, 255, 0.04);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang TC", "Microsoft JhengHei", sans-serif;
+      font-size: var(--font-size);
+      line-height: var(--line-height);
+      overflow-x: hidden;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      background: var(--card-bg);
+      border-bottom: 1px solid var(--border-color);
+      padding: 10px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 10;
+    }
+    .header-title-text {
+      font-weight: 600;
+      font-size: 15px;
+      max-width: 140px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    button, label.btn {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 14px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      user-select: none;
+    }
+    .btn-secondary {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border-color);
+    }
+
+    /* 書架與卡片樣式 */
+    #shelf-view {
+      max-width: 720px;
+      margin: 20px auto;
+      padding: 0 16px;
+    }
+    .book-card {
+      background: var(--card-bg);
+      border-radius: 10px;
+      margin-bottom: 14px;
+      border: 1px solid var(--border-color);
+      overflow: hidden;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+    }
+    .book-card-main {
+      padding: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .book-title { font-weight: 600; font-size: 16px; margin-bottom: 4px; }
+    .book-meta { font-size: 13px; opacity: 0.7; }
+    .book-actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    /* 書架上的 Preface 展開面板 */
+    .preface-details {
+      border-top: 1px dashed var(--border-color);
+      background: rgba(127, 127, 127, 0.04);
+      padding: 14px 16px;
+      font-size: 13px;
+      line-height: 1.6;
+      max-height: 380px;
+      overflow-y: auto;
+      display: none;
+    }
+    .preface-details.open {
+      display: block;
+    }
+    .preface-details dl.tags {
+      display: grid;
+      grid-template-columns: 80px 1fr;
+      row-gap: 6px;
+      margin-bottom: 12px;
+    }
+    .preface-details dt { font-weight: 600; opacity: 0.8; }
+    .preface-details dd { margin: 0; }
+    .preface-details blockquote {
+      border-left: 3px solid var(--primary);
+      padding-left: 10px;
+      margin-top: 8px;
+      opacity: 0.9;
+    }
+
+    /* 閱讀器視圖 */
+    #reader-view {
+      display: none;
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 16px 16px 100px;
+    }
+    .ao3-chapter-section {
+      scroll-margin-top: 65px;
+      margin-bottom: 40px;
+    }
+    .ao3-chapter-section + .ao3-chapter-section {
+      border-top: 1px dashed var(--border-color);
+      padding-top: 32px;
+    }
+    .ao3-chapter-section .heading {
+      color: var(--primary);
+      margin-bottom: 14px;
+      font-size: 1.3em;
+    }
+    #reader-view p {
+      margin-bottom: 1.2em;
+    }
+
+    /* Chapter Notes 與 End Notes 專屬框線設計 */
+    .ao3-custom-note-box {
+      background: var(--note-bg);
+      border-left: 4px solid var(--primary);
+      border-top: 1px solid var(--border-color);
+      border-right: 1px solid var(--border-color);
+      border-bottom: 1px solid var(--border-color);
+      border-radius: 4px 8px 8px 4px;
+      padding: 14px 16px;
+      margin: 20px 0;
+      font-size: 0.92em;
+      line-height: 1.65;
+    }
+    .ao3-custom-note-title {
+      font-weight: 600;
+      color: var(--primary);
+      margin-bottom: 8px;
+      font-size: 0.95em;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .ao3-custom-note-box blockquote {
+      margin: 4px 0 0;
+      padding: 0;
+      border: none;
+      font-style: normal;
+    }
+    .ao3-custom-note-box p:last-child {
+      margin-bottom: 0;
+    }
+    .endnote-link {
+      display: none;
+    }
+
+    /* 目錄抽屜 */
+    #toc-overlay {
+      position: fixed;
+      top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(0,0,0,0.4);
+      display: none;
+      z-index: 99;
+    }
+    #toc-drawer {
+      position: fixed;
+      top: 0; right: -320px;
+      width: 300px; height: 100%;
+      background: var(--card-bg);
+      box-shadow: -4px 0 16px rgba(0,0,0,0.15);
+      transition: right 0.25s ease;
+      z-index: 100;
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+    }
+    #toc-drawer.open { right: 0; }
+    .toc-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .toc-item {
+      padding: 12px 8px;
+      border-bottom: 1px solid var(--border-color);
+      font-size: 14px;
+      cursor: pointer;
+      line-height: 1.4;
+    }
+    .toc-item:active {
+      background: rgba(127,127,127,0.15);
+    }
+
+    .controls {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .font-btn {
+      padding: 6px 10px;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div style="display: flex; align-items: center;">
+      <button id="btn-back" class="btn-secondary" style="display:none;" onclick="showShelf()">← 書架</button>
+      <span id="header-title" class="header-title-text" style="margin-left: 8px;">我的書架</span>
+    </div>
+    <div class="controls">
+      <button class="btn-secondary" onclick="toggleTheme()" title="切換深淺模式">🌓</button>
+      <!-- 字級調整控制項（閱讀模式下顯示） -->
+      <button id="btn-font-dec" class="btn-secondary font-btn" style="display:none;" onclick="adjustFontSize(-1)" title="縮小字級">A-</button>
+      <button id="btn-font-inc" class="btn-secondary font-btn" style="display:none;" onclick="adjustFontSize(1)" title="放大字級">A+</button>
+      <button id="btn-toc" class="btn-secondary" style="display:none;" onclick="openToc()">目錄</button>
+      <label class="btn" id="upload-label">
+        ＋ 上傳 HTML
+        <input type="file" id="file-input" accept=".html,.htm" style="display:none;" onchange="handleFileUpload(event)">
+      </label>
+    </div>
+  </header>
+
+  <main id="shelf-view">
+    <div id="book-list"></div>
+  </main>
+
+  <article id="reader-view">
+    <div id="book-content"></div>
+  </article>
+
+  <!-- 目錄抽屜 -->
+  <div id="toc-overlay" onclick="closeToc()"></div>
+  <div id="toc-drawer">
+    <div class="toc-header">
+      <h3 style="font-size: 16px;">章節目錄</h3>
+      <button class="btn-secondary" style="padding: 2px 8px;" onclick="closeToc()">✕</button>
+    </div>
+    <div id="toc-list" style="flex: 1; overflow-y: auto;"></div>
+  </div>
+
+  <script>
+    // --- 0. 字級持久化控制 ---
+    let currentFontSize = parseInt(localStorage.getItem('ao3_font_size') || '18', 10);
+    applyFontSize(currentFontSize);
+
+    function applyFontSize(size) {
+      document.documentElement.style.setProperty('--font-size', size + 'px');
+      localStorage.setItem('ao3_font_size', size);
+    }
+
+    function adjustFontSize(delta) {
+      currentFontSize = Math.min(28, Math.max(14, currentFontSize + delta));
+      applyFontSize(currentFontSize);
+    }
+
+    // --- 1. IndexedDB 儲存 ---
+    let db;
+    const req = indexedDB.open('AO3ReaderDB', 1);
+    req.onupgradeneeded = (e) => {
+      db = e.target.result;
+      if (!db.objectStoreNames.contains('books')) {
+        db.createObjectStore('books', { keyPath: 'id' });
+      }
+    };
+    req.onsuccess = (e) => {
+      db = e.target.result;
+      renderBookList();
+    };
+
+    function saveBook(book) {
+      const tx = db.transaction('books', 'readwrite');
+      tx.objectStore('books').put(book);
+      tx.oncomplete = () => renderBookList();
+    }
+
+    function getBook(id, callback) {
+      const tx = db.transaction('books', 'readonly');
+      const req = tx.objectStore('books').get(id);
+      req.onsuccess = () => callback(req.result);
+    }
+
+    function deleteBook(id) {
+      if (!confirm('確定刪除這本書嗎？空間將會直接釋出。')) return;
+      const tx = db.transaction('books', 'readwrite');
+      tx.objectStore('books').delete(id);
+      tx.oncomplete = () => renderBookList();
+    }
+
+    // --- 輔助函式：將 Notes 節點美化轉換為方框 ---
+    function formatNotesContainers(doc) {
+      doc.querySelectorAll('.meta.group').forEach(meta => {
+        const paragraphs = Array.from(meta.querySelectorAll('p'));
+        paragraphs.forEach(p => {
+          const text = p.textContent.trim();
+          if (/Chapter\s*(Notes|Summary)/i.test(text)) {
+            const nextEl = p.nextElementSibling;
+            if (nextEl && nextEl.tagName.toLowerCase() === 'blockquote') {
+              const box = doc.createElement('div');
+              box.className = 'ao3-custom-note-box';
+              box.innerHTML = `<div class="ao3-custom-note-title">📝 ${text}</div>`;
+              box.appendChild(nextEl.cloneNode(true));
+              p.replaceWith(box);
+              nextEl.remove();
+            }
+          }
+        });
+      });
+
+      doc.querySelectorAll('.meta[id^="endnotes"], .meta.endnotes').forEach(endnote => {
+        const p = endnote.querySelector('p');
+        const titleText = p ? p.textContent.trim() : 'Chapter End Notes';
+        const bq = endnote.querySelector('blockquote');
+        
+        const box = doc.createElement('div');
+        box.className = 'ao3-custom-note-box';
+        box.innerHTML = `<div class="ao3-custom-note-title">📌 ${titleText}</div>`;
+        if (bq) {
+          box.appendChild(bq.cloneNode(true));
+        } else {
+          box.innerHTML += endnote.innerHTML;
+        }
+        endnote.replaceWith(box);
+      });
+    }
+
+    // --- 2. 檔案解析與更新邏輯 ---
+    function handleFileUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const htmlText = e.target.result;
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(htmlText, 'text/html');
+
+        const title = doc.querySelector('#preface h1')?.textContent.trim() 
+                   || doc.querySelector('#preface .title')?.textContent.trim() 
+                   || file.name.replace(/\.html?$/i, '');
+        const author = doc.querySelector('#preface .byline')?.textContent.trim() || '未知作者';
+
+        let uniqueBookId = null;
+        const ao3Link = doc.querySelector('#preface a[href*="/works/"]');
+        if (ao3Link) {
+          const match = ao3Link.getAttribute('href').match(/\/works\/(\d+)/);
+          if (match && match[1]) {
+            uniqueBookId = 'ao3_' + match[1];
+          }
+        }
+        if (!uniqueBookId) {
+          uniqueBookId = 'ao3_custom_' + encodeURIComponent((title + '_' + author).slice(0, 40));
+        }
+
+        let prefaceHtml = '';
+        const preface = doc.querySelector('#preface');
+        if (preface) {
+          prefaceHtml = preface.innerHTML;
+        }
+
+        doc.querySelectorAll('#afterword, .afterword').forEach(node => node.remove());
+        formatNotesContainers(doc);
+
+        const chapters = [];
+        const container = document.createElement('div');
+        const allHeadings = Array.from(doc.querySelectorAll('h2.heading'));
+        const chapterHeadings = allHeadings.filter(h => /Chapter\s*\d+/i.test(h.textContent));
+
+        if (chapterHeadings.length > 0) {
+          chapterHeadings.forEach((heading, idx) => {
+            const chId = `chapter-anchor-${idx + 1}`;
+            const chTitle = heading.textContent.replace(/\s+/g, ' ').trim();
+
+            const section = document.createElement('section');
+            section.id = chId;
+            section.className = 'ao3-chapter-section';
+
+            let current = heading.closest('.meta.group') || heading;
+            while (current) {
+              const next = current.nextElementSibling;
+              if (current.id === 'afterword' || current.classList.contains('afterword')) break;
+
+              section.appendChild(current.cloneNode(true));
+              
+              if (!next || 
+                  next.id === 'afterword' || 
+                  next.classList.contains('afterword') ||
+                  (next.matches('.meta.group') && next.querySelector('h2.heading') && /Chapter\s*\d+/i.test(next.querySelector('h2.heading').textContent))) {
+                break;
+              }
+              current = next;
+            }
+
+            container.appendChild(section);
+            chapters.push({ id: chId, title: chTitle });
+          });
+        } else {
+          const bodyContent = doc.querySelector('#chapters') || doc.body;
+          const section = document.createElement('section');
+          section.id = 'chapter-anchor-1';
+          section.className = 'ao3-chapter-section';
+          section.innerHTML = bodyContent.innerHTML;
+          container.appendChild(section);
+          chapters.push({ id: 'chapter-anchor-1', title: '正文' });
+        }
+
+        getBook(uniqueBookId, (existingBook) => {
+          const newBook = {
+            id: uniqueBookId,
+            title: title,
+            author: author,
+            prefaceHtml: prefaceHtml,
+            chapters: chapters,
+            htmlContent: container.innerHTML,
+            lastScroll: existingBook ? existingBook.lastScroll : 0,
+            updatedAt: Date.now()
+          };
+
+          saveBook(newBook);
+          event.target.value = '';
+        });
+      };
+      reader.readAsText(file);
+    }
+
+    // --- 3. 書架渲染 ---
+    function renderBookList() {
+      const tx = db.transaction('books', 'readonly');
+      const req = tx.objectStore('books').getAll();
+      req.onsuccess = () => {
+        const books = req.result;
+        const listContainer = document.getElementById('book-list');
+        listContainer.innerHTML = '';
+
+        if (!books || books.length === 0) {
+          listContainer.innerHTML = '<p style="text-align:center; opacity:0.5; margin-top:40px;">書架空空的，點右上角選取 AO3 HTML 檔案</p>';
+          return;
+        }
+
+        books.forEach(b => {
+          const card = document.createElement('div');
+          card.className = 'book-card';
+
+          const hasPreface = !!b.prefaceHtml;
+          const prefacePanelId = `preface-${b.id}`;
+
+          card.innerHTML = `
+            <div class="book-card-main">
+              <div style="flex: 1; cursor: pointer;" onclick="openReader('${b.id}')">
+                <div class="book-title">${escapeHtml(b.title)}</div>
+                <div class="book-meta">${escapeHtml(b.author)} · ${b.chapters.length} 個章節</div>
+              </div>
+              <div class="book-actions">
+                ${hasPreface ? `<button class="btn-secondary" onclick="togglePreface('${prefacePanelId}', this)">資訊</button>` : ''}
+                <button onclick="openReader('${b.id}')">閱讀</button>
+                <button class="btn-secondary" onclick="deleteBook('${b.id}')">刪除</button>
+              </div>
+            </div>
+            ${hasPreface ? `<div id="${prefacePanelId}" class="preface-details">${b.prefaceHtml}</div>` : ''}
+          `;
+          listContainer.appendChild(card);
+        });
+      };
+    }
+
+    function togglePreface(panelId, btn) {
+      const panel = document.getElementById(panelId);
+      if (!panel) return;
+      panel.classList.toggle('open');
+      btn.textContent = panel.classList.contains('open') ? '收起' : '資訊';
+    }
+
+    // --- 4. 閱讀與目錄滾動 ---
+    let currentBookId = null;
+
+    function openReader(id) {
+      getBook(id, (book) => {
+        currentBookId = id;
+        document.getElementById('shelf-view').style.display = 'none';
+        document.getElementById('upload-label').style.display = 'none';
+        document.getElementById('reader-view').style.display = 'block';
+        document.getElementById('btn-back').style.display = 'inline-block';
+        document.getElementById('btn-font-dec').style.display = 'inline-flex';
+        document.getElementById('btn-font-inc').style.display = 'inline-flex';
+        document.getElementById('header-title').textContent = book.title;
+
+        const contentEl = document.getElementById('book-content');
+        contentEl.innerHTML = book.htmlContent;
+
+        const tocList = document.getElementById('toc-list');
+        tocList.innerHTML = '';
+
+        if (book.chapters && book.chapters.length > 0) {
+          document.getElementById('btn-toc').style.display = 'inline-block';
+          book.chapters.forEach(ch => {
+            const item = document.createElement('div');
+            item.className = 'toc-item';
+            item.textContent = ch.title;
+            item.onclick = () => scrollToChapter(ch.id);
+            tocList.appendChild(item);
+          });
+        } else {
+          document.getElementById('btn-toc').style.display = 'none';
+        }
+
+        if (book.lastScroll) {
+          setTimeout(() => window.scrollTo({ top: book.lastScroll }), 60);
+        }
+      });
+    }
+
+    function scrollToChapter(anchorId) {
+      closeToc();
+      const target = document.getElementById(anchorId);
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+
+    function showShelf() {
+      if (currentBookId) {
+        const scrollY = window.scrollY;
+        getBook(currentBookId, (book) => {
+          if (book) {
+            book.lastScroll = scrollY;
+            saveBook(book);
+          }
+        });
+      }
+
+      document.getElementById('reader-view').style.display = 'none';
+      document.getElementById('btn-back').style.display = 'none';
+      document.getElementById('btn-toc').style.display = 'none';
+      document.getElementById('btn-font-dec').style.display = 'none';
+      document.getElementById('btn-font-inc').style.display = 'none';
+      document.getElementById('upload-label').style.display = 'inline-flex';
+      document.getElementById('header-title').textContent = '我的書架';
+      document.getElementById('shelf-view').style.display = 'block';
+      closeToc();
+    }
+
+    function openToc() {
+      document.getElementById('toc-overlay').style.display = 'block';
+      document.getElementById('toc-drawer').classList.add('open');
+    }
+    function closeToc() {
+      document.getElementById('toc-overlay').style.display = 'none';
+      document.getElementById('toc-drawer').classList.remove('open');
+    }
+
+    function toggleTheme() {
+      document.body.classList.toggle('dark-mode');
+    }
+
+    function escapeHtml(str) {
+      return str ? str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : '';
+    }
+  </script>
+</body>
+</html>
