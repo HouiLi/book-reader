@@ -95,17 +95,51 @@
       box-shadow: 0 1px 3px rgba(0,0,0,0.02);
     }
     .book-card-main {
-      padding: 16px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .book-card-top {
       display: flex;
       justify-content: space-between;
-      align-items: flex-start;
+      align-items: center;
       gap: 12px;
     }
-    .book-title { font-weight: 600; font-size: 16px; margin-bottom: 4px; }
-    .book-meta { font-size: 13px; opacity: 0.7; }
+    .book-title {
+      font-weight: 600;
+      font-size: 16px;
+      cursor: pointer;
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     .book-actions {
       display: flex;
       gap: 6px;
+      flex-shrink: 0;
+    }
+    /* 作者與進度同行排版 */
+    .book-card-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .book-meta {
+      font-size: 13px;
+      opacity: 0.7;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .book-progress {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--primary);
+      white-space: nowrap;
+      text-align: right;
       flex-shrink: 0;
     }
 
@@ -227,14 +261,27 @@
       border-bottom: 1px solid var(--border-color);
     }
     .toc-item {
-      padding: 12px 8px;
+      padding: 12px 10px;
       border-bottom: 1px solid var(--border-color);
       font-size: 14px;
       cursor: pointer;
       line-height: 1.4;
+      transition: opacity 0.2s, background-color 0.2s;
     }
     .toc-item:active {
       background: rgba(127,127,127,0.15);
+    }
+
+    /* 目錄狀態樣式 */
+    .toc-item.read {
+      opacity: 0.45;
+    }
+    .toc-item.current {
+      font-weight: 600;
+      color: var(--primary);
+      border-left: 3px solid var(--primary);
+      padding-left: 8px;
+      background: rgba(127, 127, 127, 0.06);
     }
 
     .controls {
@@ -246,7 +293,6 @@
       padding: 6px 10px;
       font-weight: 600;
     }
-    /* 三條槓圖示按鈕樣式 */
     .icon-btn {
       font-size: 18px;
       padding: 4px 10px;
@@ -265,7 +311,6 @@
       <button class="btn-secondary" onclick="toggleTheme()" title="切換深淺模式">🌓</button>
       <button id="btn-font-dec" class="btn-secondary font-btn" style="display:none;" onclick="adjustFontSize(-1)" title="縮小字級">A-</button>
       <button id="btn-font-inc" class="btn-secondary font-btn" style="display:none;" onclick="adjustFontSize(1)" title="放大字級">A+</button>
-      <!-- 三條槓目錄按鈕 -->
       <button id="btn-toc" class="btn-secondary icon-btn" style="display:none;" onclick="openToc()" title="目錄">☰</button>
       <label class="btn" id="upload-label">
         ＋ 上傳 HTML
@@ -303,7 +348,6 @@
     }
 
     function adjustFontSize(delta) {
-      // 1. 抓取當前視野頂部正對的元素作為錨點
       const headerHeight = 70;
       const anchorEl = document.elementFromPoint(window.innerWidth / 2, headerHeight + 10);
       const targetP = anchorEl ? (anchorEl.closest('p, h2, h3, .heading') || anchorEl) : null;
@@ -312,11 +356,9 @@
         offsetBefore = targetP.getBoundingClientRect().top;
       }
 
-      // 2. 調整字級
       currentFontSize = Math.min(28, Math.max(14, currentFontSize + delta));
       applyFontSize(currentFontSize);
 
-      // 3. 重新計算後瞬間補償滾動差距，防止視野跳跑
       if (targetP) {
         requestAnimationFrame(() => {
           const offsetAfter = targetP.getBoundingClientRect().top;
@@ -326,7 +368,7 @@
       }
     }
 
-    // --- 1. IndexedDB 儲存（庫名改為通用 ReaderLocalDB） ---
+    // --- 1. IndexedDB 儲存 ---
     let db;
     const req = indexedDB.open('ReaderLocalDB', 1);
     req.onupgradeneeded = (e) => {
@@ -340,10 +382,12 @@
       renderBookList();
     };
 
-    function saveBook(book) {
+    function saveBook(book, shouldReRender = true) {
       const tx = db.transaction('books', 'readwrite');
       tx.objectStore('books').put(book);
-      tx.oncomplete = () => renderBookList();
+      if (shouldReRender) {
+        tx.oncomplete = () => renderBookList();
+      }
     }
 
     function getBook(id, callback) {
@@ -366,33 +410,53 @@
         paragraphs.forEach(p => {
           const text = p.textContent.trim();
           if (/Chapter\s*(Notes|Summary)/i.test(text)) {
-            const nextEl = p.nextElementSibling;
-            if (nextEl && nextEl.tagName.toLowerCase() === 'blockquote') {
-              const box = doc.createElement('div');
-              box.className = 'reader-custom-note-box';
-              box.innerHTML = `<div class="reader-custom-note-title">📝 ${text}</div>`;
-              box.appendChild(nextEl.cloneNode(true));
-              p.replaceWith(box);
+            let nextEl = p.nextElementSibling;
+            if (nextEl && nextEl.classList.contains('endnote-link')) {
               nextEl.remove();
+              nextEl = p.nextElementSibling;
+            }
+
+            if (nextEl && nextEl.tagName.toLowerCase() === 'blockquote') {
+              const contentText = nextEl.textContent.trim();
+              if (contentText.length > 0) {
+                const box = doc.createElement('div');
+                box.className = 'reader-custom-note-box';
+                box.innerHTML = `<div class="reader-custom-note-title">📝 ${text}</div>`;
+                box.appendChild(nextEl.cloneNode(true));
+                p.replaceWith(box);
+                nextEl.remove();
+              } else {
+                p.remove();
+                nextEl.remove();
+              }
+            } else {
+              p.remove();
             }
           }
         });
+
+        meta.querySelectorAll('.endnote-link').forEach(el => el.remove());
       });
 
       doc.querySelectorAll('.meta[id^="endnotes"], .meta.endnotes').forEach(endnote => {
         const p = endnote.querySelector('p');
         const titleText = p ? p.textContent.trim() : '章節後記';
         const bq = endnote.querySelector('blockquote');
-        
-        const box = doc.createElement('div');
-        box.className = 'reader-custom-note-box';
-        box.innerHTML = `<div class="reader-custom-note-title">📌 ${titleText}</div>`;
-        if (bq) {
-          box.appendChild(bq.cloneNode(true));
+        const contentText = bq ? bq.textContent.trim() : endnote.textContent.trim();
+
+        if (contentText.length > 0 && !/^See the end of the chapter/i.test(contentText)) {
+          const box = doc.createElement('div');
+          box.className = 'reader-custom-note-box';
+          box.innerHTML = `<div class="reader-custom-note-title">📌 ${titleText}</div>`;
+          if (bq) {
+            box.appendChild(bq.cloneNode(true));
+          } else {
+            box.innerHTML += endnote.innerHTML;
+          }
+          endnote.replaceWith(box);
         } else {
-          box.innerHTML += endnote.innerHTML;
+          endnote.remove();
         }
-        endnote.replaceWith(box);
       });
     }
 
@@ -412,7 +476,6 @@
                    || file.name.replace(/\.html?$/i, '');
         const author = doc.querySelector('#preface .byline')?.textContent.trim() || '未知作者';
 
-        // 提取作品 ID（支援通用 works/ 連結提取，或以書名+作者雜湊化）
         let uniqueBookId = null;
         const workLink = doc.querySelector('#preface a[href*="/works/"]');
         if (workLink) {
@@ -447,6 +510,7 @@
             const section = document.createElement('section');
             section.id = chId;
             section.className = 'reader-chapter-section';
+            section.setAttribute('data-index', idx);
 
             let current = heading.closest('.meta.group') || heading;
             while (current) {
@@ -465,16 +529,17 @@
             }
 
             container.appendChild(section);
-            chapters.push({ id: chId, title: chTitle });
+            chapters.push({ id: chId, title: chTitle, index: idx });
           });
         } else {
           const bodyContent = doc.querySelector('#chapters') || doc.body;
           const section = document.createElement('section');
           section.id = 'chapter-anchor-1';
           section.className = 'reader-chapter-section';
+          section.setAttribute('data-index', 0);
           section.innerHTML = bodyContent.innerHTML;
           container.appendChild(section);
-          chapters.push({ id: 'chapter-anchor-1', title: '正文' });
+          chapters.push({ id: 'chapter-anchor-1', title: '正文', index: 0 });
         }
 
         getBook(uniqueBookId, (existingBook) => {
@@ -486,6 +551,8 @@
             chapters: chapters,
             htmlContent: container.innerHTML,
             lastScroll: existingBook ? existingBook.lastScroll : 0,
+            lastChapterIndex: existingBook && existingBook.lastChapterIndex !== undefined ? existingBook.lastChapterIndex : 0,
+            lastChapterTitle: existingBook && existingBook.lastChapterTitle ? existingBook.lastChapterTitle : (chapters[0] ? chapters[0].title : ''),
             updatedAt: Date.now()
           };
 
@@ -496,7 +563,7 @@
       reader.readAsText(file);
     }
 
-    // --- 3. 書架渲染 ---
+    // --- 3. 書架渲染（作者同行靠左，進度靠右並位於按鈕下方） ---
     function renderBookList() {
       const tx = db.transaction('books', 'readonly');
       const req = tx.objectStore('books').getAll();
@@ -517,16 +584,27 @@
           const hasPreface = !!b.prefaceHtml;
           const prefacePanelId = `preface-${b.id}`;
 
+          const totalChapters = b.chapters ? b.chapters.length : 1;
+          let progressText = '尚未閱讀';
+          if (b.lastScroll > 80 || (b.lastChapterIndex !== undefined && b.lastChapterIndex > 0)) {
+            const currentChNum = (b.lastChapterIndex !== undefined ? b.lastChapterIndex : 0) + 1;
+            const chTitleShort = b.lastChapterTitle ? ` (${escapeHtml(b.lastChapterTitle)})` : '';
+            progressText = `進度：第 ${currentChNum} / ${totalChapters} 章${chTitleShort}`;
+          }
+
           card.innerHTML = `
             <div class="book-card-main">
-              <div style="flex: 1; cursor: pointer;" onclick="openReader('${b.id}')">
-                <div class="book-title">${escapeHtml(b.title)}</div>
-                <div class="book-meta">${escapeHtml(b.author)} · ${b.chapters.length} 個章節</div>
+              <div class="book-card-top">
+                <div class="book-title" onclick="openReader('${b.id}')">${escapeHtml(b.title)}</div>
+                <div class="book-actions">
+                  ${hasPreface ? `<button class="btn-secondary" onclick="togglePreface('${prefacePanelId}', this)">資訊</button>` : ''}
+                  <button onclick="openReader('${b.id}')">閱讀</button>
+                  <button class="btn-secondary" onclick="deleteBook('${b.id}')">刪除</button>
+                </div>
               </div>
-              <div class="book-actions">
-                ${hasPreface ? `<button class="btn-secondary" onclick="togglePreface('${prefacePanelId}', this)">資訊</button>` : ''}
-                <button onclick="openReader('${b.id}')">閱讀</button>
-                <button class="btn-secondary" onclick="deleteBook('${b.id}')">刪除</button>
+              <div class="book-card-bottom">
+                <div class="book-meta">${escapeHtml(b.author)} · ${totalChapters} 個章節</div>
+                <div class="book-progress">${progressText}</div>
               </div>
             </div>
             ${hasPreface ? `<div id="${prefacePanelId}" class="meta-details">${b.prefaceHtml}</div>` : ''}
@@ -543,12 +621,16 @@
       btn.textContent = panel.classList.contains('open') ? '收起' : '資訊';
     }
 
-    // --- 4. 閱讀與章節滾動 ---
+    // --- 4. 閱讀器、滾動進度追蹤與目錄樣式更新 ---
     let currentBookId = null;
+    let activeBook = null;
+    let scrollTimeout = null;
 
     function openReader(id) {
       getBook(id, (book) => {
         currentBookId = id;
+        activeBook = book;
+
         document.getElementById('shelf-view').style.display = 'none';
         document.getElementById('upload-label').style.display = 'none';
         document.getElementById('reader-view').style.display = 'block';
@@ -560,24 +642,91 @@
         const contentEl = document.getElementById('book-content');
         contentEl.innerHTML = book.htmlContent;
 
-        const tocList = document.getElementById('toc-list');
-        tocList.innerHTML = '';
+        buildToc(book);
 
-        if (book.chapters && book.chapters.length > 0) {
-          document.getElementById('btn-toc').style.display = 'inline-flex';
-          book.chapters.forEach(ch => {
-            const item = document.createElement('div');
-            item.className = 'toc-item';
-            item.textContent = ch.title;
-            item.onclick = () => scrollToChapter(ch.id);
-            tocList.appendChild(item);
-          });
-        } else {
-          document.getElementById('btn-toc').style.display = 'none';
-        }
+        window.removeEventListener('scroll', handleReaderScroll);
+        window.addEventListener('scroll', handleReaderScroll, { passive: true });
 
         if (book.lastScroll) {
-          setTimeout(() => window.scrollTo({ top: book.lastScroll }), 60);
+          setTimeout(() => {
+            window.scrollTo({ top: book.lastScroll });
+            updateCurrentChapterByScroll();
+          }, 60);
+        } else {
+          updateCurrentChapterByScroll();
+        }
+      });
+    }
+
+    function buildToc(book) {
+      const tocList = document.getElementById('toc-list');
+      tocList.innerHTML = '';
+
+      if (book.chapters && book.chapters.length > 0) {
+        document.getElementById('btn-toc').style.display = 'inline-flex';
+        const currentIndex = book.lastChapterIndex !== undefined ? book.lastChapterIndex : 0;
+
+        book.chapters.forEach((ch, idx) => {
+          const item = document.createElement('div');
+          item.className = 'toc-item';
+          item.id = `toc-item-${idx}`;
+          item.textContent = ch.title;
+
+          if (idx < currentIndex) {
+            item.classList.add('read');
+          } else if (idx === currentIndex) {
+            item.classList.add('current');
+          }
+
+          item.onclick = () => scrollToChapter(ch.id);
+          tocList.appendChild(item);
+        });
+      } else {
+        document.getElementById('btn-toc').style.display = 'none';
+      }
+    }
+
+    function handleReaderScroll() {
+      if (!currentBookId || !activeBook) return;
+      clearTimeout(scrollTimeout);
+      scrollTimeout = setTimeout(() => {
+        updateCurrentChapterByScroll();
+      }, 100);
+    }
+
+    function updateCurrentChapterByScroll() {
+      if (!activeBook || !activeBook.chapters || activeBook.chapters.length === 0) return;
+
+      const sections = document.querySelectorAll('.reader-chapter-section');
+      let currentIdx = 0;
+      const headerOffset = 120;
+
+      sections.forEach((sec, idx) => {
+        const rect = sec.getBoundingClientRect();
+        if (rect.top <= headerOffset) {
+          currentIdx = idx;
+        }
+      });
+
+      if (activeBook.lastChapterIndex !== currentIdx) {
+        activeBook.lastChapterIndex = currentIdx;
+        activeBook.lastChapterTitle = activeBook.chapters[currentIdx] ? activeBook.chapters[currentIdx].title : '';
+        activeBook.lastScroll = window.scrollY;
+        saveBook(activeBook, false);
+        refreshTocStyles(currentIdx);
+      }
+    }
+
+    function refreshTocStyles(currentIndex) {
+      if (!activeBook || !activeBook.chapters) return;
+      activeBook.chapters.forEach((_, idx) => {
+        const el = document.getElementById(`toc-item-${idx}`);
+        if (!el) return;
+        el.classList.remove('read', 'current');
+        if (idx < currentIndex) {
+          el.classList.add('read');
+        } else if (idx === currentIndex) {
+          el.classList.add('current');
         }
       });
     }
@@ -587,18 +736,16 @@
       const target = document.getElementById(anchorId);
       if (target) {
         target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        setTimeout(() => updateCurrentChapterByScroll(), 300);
       }
     }
 
     function showShelf() {
-      if (currentBookId) {
-        const scrollY = window.scrollY;
-        getBook(currentBookId, (book) => {
-          if (book) {
-            book.lastScroll = scrollY;
-            saveBook(book);
-          }
-        });
+      window.removeEventListener('scroll', handleReaderScroll);
+
+      if (currentBookId && activeBook) {
+        activeBook.lastScroll = window.scrollY;
+        saveBook(activeBook, true);
       }
 
       document.getElementById('reader-view').style.display = 'none';
@@ -610,6 +757,7 @@
       document.getElementById('header-title').textContent = '我的書架';
       document.getElementById('shelf-view').style.display = 'block';
       closeToc();
+      renderBookList();
     }
 
     function openToc() {
