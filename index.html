@@ -23,7 +23,6 @@
       --note-bg: rgba(0, 0, 0, 0.025);
       --font-size: 18px;
       --line-height: 1.8;
-      --pin-color: #d97706; /* 釘選金色強調 */
     }
     body.dark-mode {
       --bg: #1c1c1e;
@@ -32,7 +31,6 @@
       --primary: #818cf8;
       --border-color: rgba(255, 255, 255, 0.12);
       --note-bg: rgba(255, 255, 255, 0.04);
-      --pin-color: #fbbf24;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -81,10 +79,24 @@
       color: var(--text);
       border: 1px solid var(--border-color);
     }
-    .btn-pinned {
-      background: rgba(217, 119, 6, 0.12);
-      color: var(--pin-color);
-      border: 1px solid var(--pin-color);
+
+    /* 無外框純圖標愛心按鈕 */
+    .btn-heart {
+      background: transparent !important;
+      border: none !important;
+      outline: none;
+      box-shadow: none;
+      font-size: 19px;
+      padding: 4px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+      transition: transform 0.15s ease;
+    }
+    .btn-heart:active {
+      transform: scale(0.85);
     }
 
     /* 書架與卡片樣式 */
@@ -102,10 +114,9 @@
       box-shadow: 0 1px 3px rgba(0,0,0,0.02);
       transition: border-color 0.2s, box-shadow 0.2s;
     }
-    /* 釘選狀態卡片外框高亮 */
     .book-card.is-pinned {
-      border-color: rgba(217, 119, 6, 0.4);
-      background: linear-gradient(to right, rgba(217, 119, 6, 0.03), transparent 30%), var(--card-bg);
+      border-color: rgba(239, 68, 68, 0.35);
+      background: linear-gradient(to right, rgba(239, 68, 68, 0.025), transparent 25%), var(--card-bg);
     }
     .book-card-main {
       padding: 14px 16px;
@@ -132,13 +143,13 @@
       gap: 6px;
     }
     .pin-badge {
-      color: var(--pin-color);
-      font-size: 13px;
+      font-size: 14px;
       display: inline-flex;
       align-items: center;
     }
     .book-actions {
       display: flex;
+      align-items: center;
       gap: 6px;
       flex-shrink: 0;
     }
@@ -424,7 +435,7 @@
       tx.oncomplete = () => renderBookList();
     }
 
-    // 釘選 / 取消釘選切換
+    // 釘選（愛心切換）
     function togglePin(id) {
       getBook(id, (book) => {
         if (!book) return;
@@ -596,7 +607,7 @@
       reader.readAsText(file);
     }
 
-    // --- 3. 書架渲染（支援釘選排序） ---
+    // --- 3. 書架渲染（無邊框愛心釘選按鈕） ---
     function renderBookList() {
       const tx = db.transaction('books', 'readonly');
       const req = tx.objectStore('books').getAll();
@@ -610,10 +621,6 @@
           return;
         }
 
-        // 排序規則：
-        // 1. 釘選優先 (isPinned = true)
-        // 2. 多本釘選時，依 pinnedAt 倒序（越晚釘選排越前）
-        // 3. 非釘選項目依 updatedAt 倒序
         books.sort((a, b) => {
           if (a.isPinned && !b.isPinned) return -1;
           if (!a.isPinned && b.isPinned) return 1;
@@ -635,19 +642,20 @@
           let progressText = '尚未閱讀';
           if (b.lastScroll > 80 || (b.lastChapterIndex !== undefined && b.lastChapterIndex > 0)) {
             const currentChNum = (b.lastChapterIndex !== undefined ? b.lastChapterIndex : 0) + 1;
-            const chTitleShort = b.lastChapterTitle ? ` (${escapeHtml(b.lastChapterTitle)})` : '';
-            progressText = `進度：第 ${currentChNum} / ${totalChapters} 章${chTitleShort}`;
+            progressText = `進度：第 ${currentChNum} / ${totalChapters} 章`;
           }
 
           card.innerHTML = `
             <div class="book-card-main">
               <div class="book-card-top">
                 <div class="book-title" onclick="openReader('${b.id}')">
-                  ${isPinned ? '<span class="pin-badge">📌</span>' : ''}
+                  ${isPinned ? '<span class="pin-badge">❤️</span>' : ''}
                   <span>${escapeHtml(b.title)}</span>
                 </div>
                 <div class="book-actions">
-                  <button class="${isPinned ? 'btn-pinned' : 'btn-secondary'}" onclick="togglePin('${b.id}')">${isPinned ? '已釘選' : '釘選'}</button>
+                  <button class="btn-heart" onclick="togglePin('${b.id}')" title="${isPinned ? '取消釘選' : '釘選'}">
+                    ${isPinned ? '❤️' : '🩶'}
+                  </button>
                   ${hasPreface ? `<button class="btn-secondary" onclick="togglePreface('${prefacePanelId}', this)">資訊</button>` : ''}
                   <button onclick="openReader('${b.id}')">閱讀</button>
                   <button class="btn-secondary" onclick="deleteBook('${b.id}')">刪除</button>
