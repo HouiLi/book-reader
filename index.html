@@ -4,6 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Reader</title>
+  <!-- PWA 宣告 -->
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#990000">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="./icon-512.png">
+  
   <style>
     :root {
       --bg: #f7f4ed;
@@ -591,6 +598,15 @@
 
     function escapeHtml(str) {
       return str ? str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : '';
+    }
+
+    // 註冊 Service Worker
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js')
+          .then((reg) => console.log('PWA ServiceWorker 註冊成功:', reg.scope))
+          .catch((err) => console.error('PWA ServiceWorker 註冊失敗:', err));
+      });
     }
   </script>
 </body>
