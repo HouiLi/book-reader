@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ao3-reader-v1';
+const CACHE_NAME = 'book-reader-v1';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
