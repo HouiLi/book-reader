@@ -138,14 +138,6 @@
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .pin-badge {
-      font-size: 14px;
-      display: inline-flex;
-      align-items: center;
     }
     .book-actions {
       display: flex;
@@ -607,7 +599,7 @@
       reader.readAsText(file);
     }
 
-    // --- 3. 書架渲染（無邊框愛心釘選按鈕） ---
+    // --- 3. 書架渲染（書名純文字顯示，無前置愛心標籤） ---
     function renderBookList() {
       const tx = db.transaction('books', 'readonly');
       const req = tx.objectStore('books').getAll();
@@ -648,10 +640,7 @@
           card.innerHTML = `
             <div class="book-card-main">
               <div class="book-card-top">
-                <div class="book-title" onclick="openReader('${b.id}')">
-                  ${isPinned ? '<span class="pin-badge">❤️</span>' : ''}
-                  <span>${escapeHtml(b.title)}</span>
-                </div>
+                <div class="book-title" onclick="openReader('${b.id}')">${escapeHtml(b.title)}</div>
                 <div class="book-actions">
                   <button class="btn-heart" onclick="togglePin('${b.id}')" title="${isPinned ? '取消釘選' : '釘選'}">
                     ${isPinned ? '❤️' : '🩶'}
