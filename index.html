@@ -23,6 +23,7 @@
       --note-bg: rgba(0, 0, 0, 0.025);
       --font-size: 18px;
       --line-height: 1.8;
+      --pin-color: #d97706; /* 釘選金色強調 */
     }
     body.dark-mode {
       --bg: #1c1c1e;
@@ -31,6 +32,7 @@
       --primary: #818cf8;
       --border-color: rgba(255, 255, 255, 0.12);
       --note-bg: rgba(255, 255, 255, 0.04);
+      --pin-color: #fbbf24;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -79,6 +81,11 @@
       color: var(--text);
       border: 1px solid var(--border-color);
     }
+    .btn-pinned {
+      background: rgba(217, 119, 6, 0.12);
+      color: var(--pin-color);
+      border: 1px solid var(--pin-color);
+    }
 
     /* 書架與卡片樣式 */
     #shelf-view {
@@ -93,6 +100,12 @@
       border: 1px solid var(--border-color);
       overflow: hidden;
       box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    /* 釘選狀態卡片外框高亮 */
+    .book-card.is-pinned {
+      border-color: rgba(217, 119, 6, 0.4);
+      background: linear-gradient(to right, rgba(217, 119, 6, 0.03), transparent 30%), var(--card-bg);
     }
     .book-card-main {
       padding: 14px 16px;
@@ -114,13 +127,21 @@
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .pin-badge {
+      color: var(--pin-color);
+      font-size: 13px;
+      display: inline-flex;
+      align-items: center;
     }
     .book-actions {
       display: flex;
       gap: 6px;
       flex-shrink: 0;
     }
-    /* 作者與進度同行排版 */
     .book-card-bottom {
       display: flex;
       justify-content: space-between;
@@ -403,6 +424,16 @@
       tx.oncomplete = () => renderBookList();
     }
 
+    // 釘選 / 取消釘選切換
+    function togglePin(id) {
+      getBook(id, (book) => {
+        if (!book) return;
+        book.isPinned = !book.isPinned;
+        book.pinnedAt = book.isPinned ? Date.now() : 0;
+        saveBook(book, true);
+      });
+    }
+
     // --- 輔助函式：美化備註與說明 ---
     function formatNotesContainers(doc) {
       doc.querySelectorAll('.meta.group').forEach(meta => {
@@ -553,6 +584,8 @@
             lastScroll: existingBook ? existingBook.lastScroll : 0,
             lastChapterIndex: existingBook && existingBook.lastChapterIndex !== undefined ? existingBook.lastChapterIndex : 0,
             lastChapterTitle: existingBook && existingBook.lastChapterTitle ? existingBook.lastChapterTitle : (chapters[0] ? chapters[0].title : ''),
+            isPinned: existingBook ? !!existingBook.isPinned : false,
+            pinnedAt: existingBook && existingBook.pinnedAt ? existingBook.pinnedAt : 0,
             updatedAt: Date.now()
           };
 
@@ -563,23 +596,37 @@
       reader.readAsText(file);
     }
 
-    // --- 3. 書架渲染（作者同行靠左，進度靠右並位於按鈕下方） ---
+    // --- 3. 書架渲染（支援釘選排序） ---
     function renderBookList() {
       const tx = db.transaction('books', 'readonly');
       const req = tx.objectStore('books').getAll();
       req.onsuccess = () => {
-        const books = req.result;
+        let books = req.result || [];
         const listContainer = document.getElementById('book-list');
         listContainer.innerHTML = '';
 
-        if (!books || books.length === 0) {
+        if (books.length === 0) {
           listContainer.innerHTML = '<p style="text-align:center; opacity:0.5; margin-top:40px;">書架空空的，點右上角選取 HTML 小說</p>';
           return;
         }
 
+        // 排序規則：
+        // 1. 釘選優先 (isPinned = true)
+        // 2. 多本釘選時，依 pinnedAt 倒序（越晚釘選排越前）
+        // 3. 非釘選項目依 updatedAt 倒序
+        books.sort((a, b) => {
+          if (a.isPinned && !b.isPinned) return -1;
+          if (!a.isPinned && b.isPinned) return 1;
+          if (a.isPinned && b.isPinned) {
+            return (b.pinnedAt || 0) - (a.pinnedAt || 0);
+          }
+          return (b.updatedAt || 0) - (a.updatedAt || 0);
+        });
+
         books.forEach(b => {
           const card = document.createElement('div');
-          card.className = 'book-card';
+          const isPinned = !!b.isPinned;
+          card.className = `book-card ${isPinned ? 'is-pinned' : ''}`;
 
           const hasPreface = !!b.prefaceHtml;
           const prefacePanelId = `preface-${b.id}`;
@@ -589,14 +636,18 @@
           if (b.lastScroll > 80 || (b.lastChapterIndex !== undefined && b.lastChapterIndex > 0)) {
             const currentChNum = (b.lastChapterIndex !== undefined ? b.lastChapterIndex : 0) + 1;
             const chTitleShort = b.lastChapterTitle ? ` (${escapeHtml(b.lastChapterTitle)})` : '';
-            progressText = `進度：第 ${currentChNum} / ${totalChapters} 章`;
+            progressText = `進度：第 ${currentChNum} / ${totalChapters} 章${chTitleShort}`;
           }
 
           card.innerHTML = `
             <div class="book-card-main">
               <div class="book-card-top">
-                <div class="book-title" onclick="openReader('${b.id}')">${escapeHtml(b.title)}</div>
+                <div class="book-title" onclick="openReader('${b.id}')">
+                  ${isPinned ? '<span class="pin-badge">📌</span>' : ''}
+                  <span>${escapeHtml(b.title)}</span>
+                </div>
                 <div class="book-actions">
+                  <button class="${isPinned ? 'btn-pinned' : 'btn-secondary'}" onclick="togglePin('${b.id}')">${isPinned ? '已釘選' : '釘選'}</button>
                   ${hasPreface ? `<button class="btn-secondary" onclick="togglePreface('${prefacePanelId}', this)">資訊</button>` : ''}
                   <button onclick="openReader('${b.id}')">閱讀</button>
                   <button class="btn-secondary" onclick="deleteBook('${b.id}')">刪除</button>
