@@ -589,7 +589,7 @@
           if (b.lastScroll > 80 || (b.lastChapterIndex !== undefined && b.lastChapterIndex > 0)) {
             const currentChNum = (b.lastChapterIndex !== undefined ? b.lastChapterIndex : 0) + 1;
             const chTitleShort = b.lastChapterTitle ? ` (${escapeHtml(b.lastChapterTitle)})` : '';
-            progressText = `進度：第 ${currentChNum} / ${totalChapters} 章${chTitleShort}`;
+            progressText = `進度：第 ${currentChNum} / ${totalChapters} 章`;
           }
 
           card.innerHTML = `
