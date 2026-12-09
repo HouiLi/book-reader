@@ -722,6 +722,7 @@
         }
 
         getBook(uniqueBookId, (existingBook) => {
+          const now = Date.now();
           const newBook = {
             id: uniqueBookId,
             title: title,
@@ -735,7 +736,8 @@
             lastChapterTitle: existingBook && existingBook.lastChapterTitle ? existingBook.lastChapterTitle : (chapters[0] ? chapters[0].title : ''),
             isPinned: existingBook ? !!existingBook.isPinned : false,
             pinnedAt: existingBook && existingBook.pinnedAt ? existingBook.pinnedAt : 0,
-            updatedAt: Date.now()
+            lastReadAt: existingBook && existingBook.lastReadAt ? existingBook.lastReadAt : now,
+            updatedAt: now
           };
 
           saveBook(newBook);
@@ -745,7 +747,7 @@
       reader.readAsText(file);
     }
 
-    // --- 3. 書架渲染（書架進度文字不顯示百分比，保留進度條） ---
+    // --- 3. 書架渲染（最新點擊閱讀優先排序：釘選群組內最上方、未釘選群組內最上方） ---
     function renderBookList() {
       const tx = db.transaction('books', 'readonly');
       const req = tx.objectStore('books').getAll();
@@ -777,12 +779,21 @@
         }
 
         filteredBooks.sort((a, b) => {
+          // 1. 釘選群組永遠優先於非釘選群組
           if (a.isPinned && !b.isPinned) return -1;
           if (!a.isPinned && b.isPinned) return 1;
+
+          // 2. 已釘選群組內部：依「最新閱讀時間」與「最新釘選時間」取較新者倒序，確保最新點擊閱讀的釘選書在最上方
           if (a.isPinned && b.isPinned) {
-            return (b.pinnedAt || 0) - (a.pinnedAt || 0);
+            const scoreA = Math.max(a.lastReadAt || 0, a.pinnedAt || 0);
+            const scoreB = Math.max(b.lastReadAt || 0, b.pinnedAt || 0);
+            return scoreB - scoreA;
           }
-          return (b.updatedAt || 0) - (a.updatedAt || 0);
+
+          // 3. 一般未釘選群組內部：依「最新閱讀時間」與「最新上傳時間」取較新者倒序，確保最新點擊閱讀的書在最上方
+          const scoreA = Math.max(a.lastReadAt || 0, a.updatedAt || 0);
+          const scoreB = Math.max(b.lastReadAt || 0, b.updatedAt || 0);
+          return scoreB - scoreA;
         });
 
         filteredBooks.forEach(b => {
@@ -847,8 +858,13 @@
 
     function openReader(id) {
       getBook(id, (book) => {
+        if (!book) return;
         currentBookId = id;
         activeBook = book;
+
+        // 紀錄最新點擊閱讀的時間戳記並立即寫入，確保返回書架時排在對應群組最上方
+        activeBook.lastReadAt = Date.now();
+        saveBook(activeBook, false);
 
         document.getElementById('shelf-view').style.display = 'none';
         document.getElementById('upload-label').style.display = 'none';
@@ -906,7 +922,6 @@
       }
     }
 
-    // 點擊書文內底部進度列，展開章節目錄
     function handleBottomBarClick() {
       if (activeBook && activeBook.chapters && activeBook.chapters.length > 0) {
         openToc();
