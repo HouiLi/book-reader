@@ -21,6 +21,7 @@
       --primary: #334155;
       --border-color: rgba(0, 0, 0, 0.08);
       --note-bg: rgba(0, 0, 0, 0.025);
+      --track-bg: rgba(0, 0, 0, 0.06);
       --font-size: 18px;
       --line-height: 1.8;
     }
@@ -31,6 +32,7 @@
       --primary: #818cf8;
       --border-color: rgba(255, 255, 255, 0.12);
       --note-bg: rgba(255, 255, 255, 0.04);
+      --track-bg: rgba(255, 255, 255, 0.1);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -99,12 +101,59 @@
       transform: scale(0.85);
     }
 
-    /* 書架與卡片樣式 */
+    /* 書架與搜尋列樣式 */
     #shelf-view {
       max-width: 720px;
       margin: 20px auto;
       padding: 0 16px;
     }
+    .search-bar-wrap {
+      position: relative;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+    }
+    .search-icon {
+      position: absolute;
+      left: 12px;
+      font-size: 14px;
+      opacity: 0.45;
+      pointer-events: none;
+    }
+    #search-input {
+      width: 100%;
+      background: var(--card-bg);
+      color: var(--text);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 9px 36px 9px 34px;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    #search-input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.12);
+    }
+    #search-input::placeholder {
+      color: var(--text);
+      opacity: 0.45;
+    }
+    #btn-clear-search {
+      position: absolute;
+      right: 8px;
+      background: transparent;
+      color: var(--text);
+      border: none;
+      font-size: 14px;
+      padding: 4px 6px;
+      opacity: 0.5;
+      display: none;
+    }
+    #btn-clear-search:hover {
+      opacity: 0.9;
+    }
+
     .book-card {
       background: var(--card-bg);
       border-radius: 10px;
@@ -119,7 +168,7 @@
       background: linear-gradient(to right, rgba(239, 68, 68, 0.025), transparent 25%), var(--card-bg);
     }
     .book-card-main {
-      padding: 14px 16px;
+      padding: 14px 16px 12px;
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -165,6 +214,20 @@
       white-space: nowrap;
       text-align: right;
       flex-shrink: 0;
+    }
+
+    /* 卡片底部閱讀進度條 */
+    .progress-track {
+      width: 100%;
+      height: 3px;
+      background: var(--track-bg);
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--primary);
+      border-radius: 0 2px 2px 0;
+      transition: width 0.3s ease;
     }
 
     /* 資訊展開面板 */
@@ -344,6 +407,12 @@
   </header>
 
   <main id="shelf-view">
+    <!-- 關鍵字搜尋列 -->
+    <div class="search-bar-wrap" id="search-container" style="display:none;">
+      <span class="search-icon">🔍</span>
+      <input type="text" id="search-input" placeholder="搜尋書名或作者..." oninput="handleSearchInput()">
+      <button id="btn-clear-search" onclick="clearSearch()" title="清除搜尋">✕</button>
+    </div>
     <div id="book-list"></div>
   </main>
 
@@ -427,7 +496,6 @@
       tx.oncomplete = () => renderBookList();
     }
 
-    // 釘選（愛心切換）
     function togglePin(id) {
       getBook(id, (book) => {
         if (!book) return;
@@ -435,6 +503,25 @@
         book.pinnedAt = book.isPinned ? Date.now() : 0;
         saveBook(book, true);
       });
+    }
+
+    // --- 搜尋列互動邏輯 ---
+    let currentSearchQuery = '';
+
+    function handleSearchInput() {
+      const input = document.getElementById('search-input');
+      const clearBtn = document.getElementById('btn-clear-search');
+      currentSearchQuery = input.value.trim().toLowerCase();
+      clearBtn.style.display = currentSearchQuery ? 'inline-flex' : 'none';
+      renderBookList();
+    }
+
+    function clearSearch() {
+      const input = document.getElementById('search-input');
+      input.value = '';
+      currentSearchQuery = '';
+      document.getElementById('btn-clear-search').style.display = 'none';
+      renderBookList();
     }
 
     // --- 輔助函式：美化備註與說明 ---
@@ -599,21 +686,41 @@
       reader.readAsText(file);
     }
 
-    // --- 3. 書架渲染（書名純文字顯示，無前置愛心標籤） ---
+    // --- 3. 書架渲染（含關鍵字過濾與進度條視覺化） ---
     function renderBookList() {
       const tx = db.transaction('books', 'readonly');
       const req = tx.objectStore('books').getAll();
       req.onsuccess = () => {
-        let books = req.result || [];
+        let allBooks = req.result || [];
+        const searchContainer = document.getElementById('search-container');
         const listContainer = document.getElementById('book-list');
         listContainer.innerHTML = '';
 
-        if (books.length === 0) {
+        // 書架有書才顯示搜尋列
+        searchContainer.style.display = allBooks.length > 0 ? 'flex' : 'none';
+
+        if (allBooks.length === 0) {
           listContainer.innerHTML = '<p style="text-align:center; opacity:0.5; margin-top:40px;">書架空空的，點右上角選取 HTML 小說</p>';
           return;
         }
 
-        books.sort((a, b) => {
+        // 關鍵字即時過濾（比對書名或作者）
+        let filteredBooks = allBooks;
+        if (currentSearchQuery) {
+          filteredBooks = allBooks.filter(b => {
+            const matchTitle = (b.title || '').toLowerCase().includes(currentSearchQuery);
+            const matchAuthor = (b.author || '').toLowerCase().includes(currentSearchQuery);
+            return matchTitle || matchAuthor;
+          });
+        }
+
+        if (filteredBooks.length === 0) {
+          listContainer.innerHTML = '<p style="text-align:center; opacity:0.5; margin-top:32px;">找不到符合「' + escapeHtml(currentSearchQuery) + '」的書籍</p>';
+          return;
+        }
+
+        // 排序：愛心釘選優先 -> 釘選時間 -> 更新時間
+        filteredBooks.sort((a, b) => {
           if (a.isPinned && !b.isPinned) return -1;
           if (!a.isPinned && b.isPinned) return 1;
           if (a.isPinned && b.isPinned) {
@@ -622,7 +729,7 @@
           return (b.updatedAt || 0) - (a.updatedAt || 0);
         });
 
-        books.forEach(b => {
+        filteredBooks.forEach(b => {
           const card = document.createElement('div');
           const isPinned = !!b.isPinned;
           card.className = `book-card ${isPinned ? 'is-pinned' : ''}`;
@@ -631,10 +738,15 @@
           const prefacePanelId = `preface-${b.id}`;
 
           const totalChapters = b.chapters ? b.chapters.length : 1;
+          const isStarted = b.lastScroll > 80 || (b.lastChapterIndex !== undefined && b.lastChapterIndex > 0);
+          
           let progressText = '尚未閱讀';
-          if (b.lastScroll > 80 || (b.lastChapterIndex !== undefined && b.lastChapterIndex > 0)) {
+          let progressPercent = 0;
+
+          if (isStarted) {
             const currentChNum = (b.lastChapterIndex !== undefined ? b.lastChapterIndex : 0) + 1;
-            progressText = `進度：第 ${currentChNum} / ${totalChapters} 章`;
+            progressPercent = Math.min(100, Math.round((currentChNum / totalChapters) * 100));
+            progressText = `進度：第 ${currentChNum} / ${totalChapters} 章 (${progressPercent}%)`;
           }
 
           card.innerHTML = `
@@ -654,6 +766,9 @@
                 <div class="book-meta">${escapeHtml(b.author)} · ${totalChapters} 個章節</div>
                 <div class="book-progress">${progressText}</div>
               </div>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" style="width: ${progressPercent}%;"></div>
             </div>
             ${hasPreface ? `<div id="${prefacePanelId}" class="meta-details">${b.prefaceHtml}</div>` : ''}
           `;
