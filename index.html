@@ -281,9 +281,10 @@
     }
     #reader-view p {
       margin-bottom: 1.2em;
+      text-indent: 2em;
     }
 
-    /* 書文內底部閱讀進度狀態列 */
+    /* 書文內底部閱讀進度狀態列（可點擊展開目錄） */
     #reader-bottom-bar {
       position: fixed;
       bottom: 0;
@@ -295,12 +296,18 @@
       z-index: 9;
       display: none;
       flex-direction: column;
+      cursor: pointer;
+      user-select: none;
+      transition: background-color 0.15s;
+    }
+    #reader-bottom-bar:active {
+      background: var(--note-bg);
     }
     .reader-bottom-info {
       max-width: 680px;
       width: 100%;
       margin: 0 auto;
-      padding: 5px 16px;
+      padding: 6px 16px;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -346,6 +353,9 @@
       padding: 0;
       border: none;
       font-style: normal;
+    }
+    #reader-view .reader-custom-note-box p {
+      text-indent: 0;
     }
     .reader-custom-note-box p:last-child {
       margin-bottom: 0;
@@ -456,8 +466,8 @@
     <div id="book-content"></div>
   </article>
 
-  <!-- 書文內底部閱讀進度狀態列 -->
-  <div id="reader-bottom-bar">
+  <!-- 書文內底部閱讀進度狀態列（點擊展開章節目錄） -->
+  <div id="reader-bottom-bar" onclick="handleBottomBarClick()" title="點擊開啟章節目錄">
     <div class="reader-bottom-info">
       <span id="reader-bottom-chapter">第 1 / 1 章</span>
       <span id="reader-bottom-percent">0%</span>
@@ -735,7 +745,7 @@
       reader.readAsText(file);
     }
 
-    // --- 3. 書架渲染（含關鍵字過濾與進度條視覺化） ---
+    // --- 3. 書架渲染（書架進度文字不顯示百分比，保留進度條） ---
     function renderBookList() {
       const tx = db.transaction('books', 'readonly');
       const req = tx.objectStore('books').getAll();
@@ -792,7 +802,7 @@
           if (isStarted) {
             const currentChNum = (b.lastChapterIndex !== undefined ? b.lastChapterIndex : 0) + 1;
             progressPercent = b.lastPercent !== undefined ? b.lastPercent : Math.min(100, Math.round((currentChNum / totalChapters) * 100));
-            progressText = `進度：第 ${currentChNum} / ${totalChapters} 章 (${progressPercent}%)`;
+            progressText = `進度：第 ${currentChNum} / ${totalChapters} 章`;
           }
 
           card.innerHTML = `
@@ -896,12 +906,17 @@
       }
     }
 
+    // 點擊書文內底部進度列，展開章節目錄
+    function handleBottomBarClick() {
+      if (activeBook && activeBook.chapters && activeBook.chapters.length > 0) {
+        openToc();
+      }
+    }
+
     function handleReaderScroll() {
       if (!currentBookId || !activeBook) return;
-      // 即時更新底部進度條視覺表現
       updateReaderProgress(false);
 
-      // 防抖動寫入 IndexedDB
       clearTimeout(saveScrollTimeout);
       saveScrollTimeout = setTimeout(() => {
         activeBook.lastScroll = window.scrollY;
@@ -912,7 +927,6 @@
     function updateReaderProgress(forceSync = false) {
       if (!activeBook || !activeBook.chapters || activeBook.chapters.length === 0) return;
 
-      // 1. 計算當前處於第幾章
       const sections = document.querySelectorAll('.reader-chapter-section');
       let currentIdx = 0;
       const headerOffset = 120;
@@ -924,7 +938,6 @@
         }
       });
 
-      // 2. 計算全書精確滾動百分比
       const docHeight = document.documentElement.scrollHeight - window.innerHeight;
       let percent = 0;
       if (docHeight <= 0) {
@@ -933,13 +946,11 @@
         percent = Math.min(100, Math.max(0, Math.round((window.scrollY / docHeight) * 100)));
       }
 
-      // 3. 更新書文內底部進度列 UI
       const totalChapters = activeBook.chapters.length;
       document.getElementById('reader-bottom-chapter').textContent = `第 ${currentIdx + 1} / ${totalChapters} 章`;
       document.getElementById('reader-bottom-percent').textContent = `${percent}%`;
       document.getElementById('reader-bottom-fill').style.width = `${percent}%`;
 
-      // 4. 更新資料模型與目錄高亮狀態
       const chapterChanged = activeBook.lastChapterIndex !== currentIdx;
       activeBook.lastPercent = percent;
 
@@ -1025,9 +1036,7 @@
     }, { passive: true });
 
     document.addEventListener('touchend', (e) => {
-      // 僅在閱讀模式中觸發
       if (!currentBookId) return;
-      // 若目錄抽屜正在開啟，優先關閉抽屜而不直接退出文章
       const tocDrawer = document.getElementById('toc-drawer');
       if (tocDrawer && tocDrawer.classList.contains('open')) return;
 
@@ -1038,7 +1047,6 @@
         const deltaX = touchEndX - touchStartX;
         const deltaY = touchEndY - touchStartY;
 
-        // 水平滑動距離超過 85px，且水平移動幅度明顯大於垂直滾動幅度（避免斜滑誤觸）
         if (Math.abs(deltaX) > 85 && Math.abs(deltaX) > Math.abs(deltaY) * 1.8) {
           showShelf();
         }
