@@ -327,10 +327,10 @@
 
     /* 仿 Google 文件右側快速捲動拉桿（Fast Scroll Handle） */
     body.reading-active {
-      scrollbar-width: none; /* Firefox 隱藏原生細捲軸 */
+      scrollbar-width: none;
     }
     body.reading-active::-webkit-scrollbar {
-      display: none; /* Chrome / Safari 隱藏原生細捲軸，改由專屬拉桿控制 */
+      display: none;
     }
     #fast-scroll-wrap {
       position: fixed;
@@ -538,6 +538,7 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      user-select: none;
       transition: opacity 0.2s, background-color 0.2s;
     }
     .toc-item:active, .cat-item:active {
@@ -552,6 +553,14 @@
       border-left: 3px solid var(--primary);
       padding-left: 8px;
       background: rgba(127, 127, 127, 0.06);
+    }
+    .cat-check-mark {
+      display: inline-block;
+      width: 18px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--primary);
+      flex-shrink: 0;
     }
     .cat-count {
       font-size: 12px;
@@ -751,11 +760,14 @@
     </div>
   </div>
 
-  <!-- 書架分類抽屜（點擊「我的書架 ▾」展開，標題為 #Tags，底部僅搜尋分類） -->
+  <!-- 書架分類抽屜（點擊「我的書架 ▾」展開，支援多選標籤交集過濾） -->
   <div id="cat-overlay" class="drawer-overlay" onclick="closeCategoryDrawer()"></div>
   <div id="cat-drawer">
     <div class="drawer-header">
-      <h3 style="font-size: 16px;">#Tags</h3>
+      <div style="display: flex; align-items: center; gap: 6px;">
+        <h3 style="font-size: 16px;">#Tags</h3>
+        <span style="font-size: 11px; opacity: 0.55;">(可多選)</span>
+      </div>
       <button class="btn-secondary" style="padding: 2px 8px;" onclick="closeCategoryDrawer()">✕</button>
     </div>
     <div id="cat-list" style="flex: 1; overflow-y: auto;"></div>
@@ -823,10 +835,11 @@
       }
     }
 
-    // --- 1. IndexedDB 與分類狀態管理 ---
+    // --- 1. IndexedDB 與分類狀態管理（支援多選 Tag） ---
     let db;
     let categories = JSON.parse(localStorage.getItem('reader_categories') || '[]');
-    let activeCategoryFilter = 'ALL';
+    let activeFilterMode = 'ALL'; // 'ALL' | 'UNCATEGORIZED' | 'TAGS'
+    let selectedFilterTags = [];   // 多選的自訂標籤陣列（交集過濾）
     let currentCatSearchQuery = '';
     let editingTagBookId = null;
 
@@ -885,7 +898,7 @@
       });
     }
 
-    // --- 分類抽屜與標籤勾選彈窗邏輯 ---
+    // --- 分類抽屜（多選）與標籤勾選彈窗邏輯 ---
     function handleHeaderTitleClick() {
       if (!currentBookId) {
         openCategoryDrawer();
@@ -932,38 +945,45 @@
         const totalCount = allBooks.length;
         const uncatCount = allBooks.filter(b => !b.tags || b.tags.length === 0).length;
 
+        // 1. 全部書籍（單選重置）
         if (!currentCatSearchQuery || '全部書籍'.includes(currentCatSearchQuery)) {
           const allItem = document.createElement('div');
-          allItem.className = `cat-item ${activeCategoryFilter === 'ALL' ? 'active' : ''}`;
+          allItem.className = `cat-item ${activeFilterMode === 'ALL' ? 'active' : ''}`;
           allItem.innerHTML = `<span>全部書籍</span><span class="cat-count">${totalCount}</span>`;
-          allItem.onclick = () => selectCategoryFilter('ALL');
+          allItem.onclick = () => selectSpecialFilter('ALL');
           catListEl.appendChild(allItem);
         }
 
+        // 2. 未分類（單選重置）
         if (!currentCatSearchQuery || '未分類'.includes(currentCatSearchQuery)) {
           const uncatItem = document.createElement('div');
-          uncatItem.className = `cat-item ${activeCategoryFilter === 'UNCATEGORIZED' ? 'active' : ''}`;
+          uncatItem.className = `cat-item ${activeFilterMode === 'UNCATEGORIZED' ? 'active' : ''}`;
           uncatItem.innerHTML = `<span>未分類</span><span class="cat-count">${uncatCount}</span>`;
-          uncatItem.onclick = () => selectCategoryFilter('UNCATEGORIZED');
+          uncatItem.onclick = () => selectSpecialFilter('UNCATEGORIZED');
           catListEl.appendChild(uncatItem);
         }
 
+        // 3. 自訂原作 / CP 列表（支援多選切換）
         const filteredCategories = currentCatSearchQuery
           ? categories.filter(cat => cat.toLowerCase().includes(currentCatSearchQuery))
           : categories;
 
         filteredCategories.forEach(cat => {
+          const isSelected = activeFilterMode === 'TAGS' && selectedFilterTags.includes(cat);
           const count = allBooks.filter(b => b.tags && b.tags.includes(cat)).length;
           const item = document.createElement('div');
-          item.className = `cat-item ${activeCategoryFilter === cat ? 'active' : ''}`;
+          item.className = `cat-item ${isSelected ? 'active' : ''}`;
           item.innerHTML = `
-            <span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(cat)}</span>
+            <div style="display:flex; align-items:center; flex:1; overflow:hidden;">
+              <span class="cat-check-mark">${isSelected ? '✓' : ''}</span>
+              <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(cat)}</span>
+            </div>
             <div style="display:flex; align-items:center;">
               <span class="cat-count">${count}</span>
               <button class="cat-del-btn" onclick="event.stopPropagation(); deleteCategory('${escapeHtml(cat)}')" title="刪除此分類">✕</button>
             </div>
           `;
-          item.onclick = () => selectCategoryFilter(cat);
+          item.onclick = () => toggleCategoryTagFilter(cat);
           catListEl.appendChild(item);
         });
 
@@ -973,21 +993,42 @@
       };
     }
 
-    function selectCategoryFilter(cat) {
-      activeCategoryFilter = cat;
+    function selectSpecialFilter(mode) {
+      activeFilterMode = mode;
+      selectedFilterTags = [];
       updateShelfHeaderTitle();
       closeCategoryDrawer();
       renderBookList();
     }
 
+    function toggleCategoryTagFilter(cat) {
+      activeFilterMode = 'TAGS';
+      if (selectedFilterTags.includes(cat)) {
+        selectedFilterTags = selectedFilterTags.filter(t => t !== cat);
+      } else {
+        selectedFilterTags.push(cat);
+      }
+
+      // 若把已勾選的標籤全部取消，自動回到「全部書籍」
+      if (selectedFilterTags.length === 0) {
+        activeFilterMode = 'ALL';
+      }
+
+      updateShelfHeaderTitle();
+      renderCategoryDrawer();
+      renderBookList();
+    }
+
     function updateShelfHeaderTitle() {
       const titleEl = document.getElementById('header-title');
-      if (activeCategoryFilter === 'ALL') {
+      if (activeFilterMode === 'ALL') {
         titleEl.textContent = '我的書架 ▾';
-      } else if (activeCategoryFilter === 'UNCATEGORIZED') {
+      } else if (activeFilterMode === 'UNCATEGORIZED') {
         titleEl.textContent = '未分類 ▾';
+      } else if (selectedFilterTags.length === 1) {
+        titleEl.textContent = `${selectedFilterTags[0]} ▾`;
       } else {
-        titleEl.textContent = `${activeCategoryFilter} ▾`;
+        titleEl.textContent = `已選 ${selectedFilterTags.length} 個標籤 ▾`;
       }
     }
 
@@ -1008,8 +1049,11 @@
         });
       };
       tx.oncomplete = () => {
-        if (activeCategoryFilter === catName) {
-          activeCategoryFilter = 'ALL';
+        if (selectedFilterTags.includes(catName)) {
+          selectedFilterTags = selectedFilterTags.filter(t => t !== catName);
+          if (selectedFilterTags.length === 0) {
+            activeFilterMode = 'ALL';
+          }
           updateShelfHeaderTitle();
         }
         renderCategoryDrawer();
@@ -1333,13 +1377,17 @@
           return;
         }
 
+        // 1. 依頂部選定的分類（單選或多重標籤交集）過濾
         let filteredBooks = allBooks;
-        if (activeCategoryFilter === 'UNCATEGORIZED') {
+        if (activeFilterMode === 'UNCATEGORIZED') {
           filteredBooks = filteredBooks.filter(b => !b.tags || b.tags.length === 0);
-        } else if (activeCategoryFilter !== 'ALL') {
-          filteredBooks = filteredBooks.filter(b => b.tags && b.tags.includes(activeCategoryFilter));
+        } else if (activeFilterMode === 'TAGS' && selectedFilterTags.length > 0) {
+          filteredBooks = filteredBooks.filter(b =>
+            b.tags && selectedFilterTags.every(tag => b.tags.includes(tag))
+          );
         }
 
+        // 2. 依搜尋關鍵字過濾
         if (currentSearchQuery) {
           filteredBooks = filteredBooks.filter(b => {
             const matchTitle = (b.title || '').toLowerCase().includes(currentSearchQuery);
@@ -1482,7 +1530,6 @@
       updateReaderProgress(false);
     }
 
-    // 綁定快速拉桿的觸控與滑鼠拖曳事件（仿 Google 文件拉桿）
     fastScrollThumb.addEventListener('touchstart', (e) => {
       if (!currentBookId) return;
       e.preventDefault();
@@ -1514,7 +1561,6 @@
     fastScrollThumb.addEventListener('touchend', endFastScrollDrag);
     fastScrollThumb.addEventListener('touchcancel', endFastScrollDrag);
 
-    // 同步支援電腦版滑鼠拖曳拉桿預覽
     fastScrollThumb.addEventListener('mousedown', (e) => {
       if (!currentBookId) return;
       e.preventDefault();
