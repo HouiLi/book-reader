@@ -760,7 +760,7 @@
     </div>
   </div>
 
-  <!-- 書架分類抽屜（點擊「我的書架 ▾」展開，支援多選標籤交集過濾） -->
+  <!-- 書架分類抽屜（點擊「我的書架 ▾」展開，支援多選標籤聯集 OR 過濾） -->
   <div id="cat-overlay" class="drawer-overlay" onclick="closeCategoryDrawer()"></div>
   <div id="cat-drawer">
     <div class="drawer-header">
@@ -835,11 +835,11 @@
       }
     }
 
-    // --- 1. IndexedDB 與分類狀態管理（支援多選 Tag） ---
+    // --- 1. IndexedDB 與分類狀態管理（支援多選 Tag 聯集 OR 過濾） ---
     let db;
     let categories = JSON.parse(localStorage.getItem('reader_categories') || '[]');
     let activeFilterMode = 'ALL'; // 'ALL' | 'UNCATEGORIZED' | 'TAGS'
-    let selectedFilterTags = [];   // 多選的自訂標籤陣列（交集過濾）
+    let selectedFilterTags = [];   // 多選的自訂標籤陣列（聯集 OR 過濾：包含任一即成立）
     let currentCatSearchQuery = '';
     let editingTagBookId = null;
 
@@ -1009,7 +1009,6 @@
         selectedFilterTags.push(cat);
       }
 
-      // 若把已勾選的標籤全部取消，自動回到「全部書籍」
       if (selectedFilterTags.length === 0) {
         activeFilterMode = 'ALL';
       }
@@ -1377,13 +1376,13 @@
           return;
         }
 
-        // 1. 依頂部選定的分類（單選或多重標籤交集）過濾
+        // 1. 依頂部選定的分類（單選或多重標籤聯集 OR：包含任一即成立）過濾
         let filteredBooks = allBooks;
         if (activeFilterMode === 'UNCATEGORIZED') {
           filteredBooks = filteredBooks.filter(b => !b.tags || b.tags.length === 0);
         } else if (activeFilterMode === 'TAGS' && selectedFilterTags.length > 0) {
           filteredBooks = filteredBooks.filter(b =>
-            b.tags && selectedFilterTags.every(tag => b.tags.includes(tag))
+            b.tags && selectedFilterTags.some(tag => b.tags.includes(tag))
           );
         }
 
