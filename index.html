@@ -23,6 +23,8 @@
       --note-bg: rgba(0, 0, 0, 0.025);
       --track-bg: rgba(0, 0, 0, 0.06);
       --tag-bg: rgba(51, 65, 85, 0.08);
+      --series-bg: rgba(14, 116, 144, 0.1);
+      --series-color: #0e7490;
       --font-size: 18px;
       --line-height: 1.8;
     }
@@ -35,6 +37,8 @@
       --note-bg: rgba(255, 255, 255, 0.04);
       --track-bg: rgba(255, 255, 255, 0.1);
       --tag-bg: rgba(129, 140, 248, 0.15);
+      --series-bg: rgba(56, 189, 248, 0.15);
+      --series-color: #38bdf8;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -223,7 +227,7 @@
     /* 點擊作者列觸發標籤設定 */
     .book-meta {
       font-size: 13px;
-      opacity: 0.72;
+      opacity: 0.78;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -236,6 +240,17 @@
     .book-meta:hover, .book-meta:active {
       background: var(--note-bg);
       opacity: 1;
+    }
+    .book-series-pill {
+      display: inline-block;
+      background: var(--series-bg);
+      color: var(--series-color);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 4px;
+      margin-left: 6px;
+      vertical-align: middle;
     }
     .book-tag-pill {
       display: inline-block;
@@ -323,6 +338,71 @@
     #reader-view p {
       margin-bottom: 1.2em;
       text-indent: 2em;
+    }
+
+    /* 書文底部同系列上下篇本地端關聯導覽卡片 */
+    #series-nav-box {
+      display: none;
+      margin-top: 36px;
+      padding: 16px;
+      background: var(--card-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
+    }
+    .series-nav-header {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--series-color);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .series-nav-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .series-nav-btn {
+      width: 100%;
+      background: var(--note-bg);
+      color: var(--text);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      transition: background-color 0.15s, border-color 0.15s;
+    }
+    .series-nav-btn:hover, .series-nav-btn:active {
+      border-color: var(--primary);
+      background: var(--tag-bg);
+    }
+    .series-nav-btn.next-part {
+      background: var(--primary);
+      color: #ffffff;
+      border-color: var(--primary);
+    }
+    .series-nav-btn.next-part:hover, .series-nav-btn.next-part:active {
+      opacity: 0.92;
+    }
+    .series-nav-btn-text {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 500;
+    }
+    .series-nav-label {
+      font-size: 11.5px;
+      opacity: 0.8;
+      flex-shrink: 0;
     }
 
     /* 仿 Google 文件右側快速捲動拉桿（Fast Scroll Handle） */
@@ -529,6 +609,14 @@
       padding-bottom: 8px;
       border-bottom: 1px solid var(--border-color);
     }
+    .cat-section-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      opacity: 0.55;
+      padding: 12px 6px 4px;
+    }
     .toc-item, .cat-item {
       padding: 11px 10px;
       border-bottom: 1px solid var(--border-color);
@@ -553,6 +641,13 @@
       border-left: 3px solid var(--primary);
       padding-left: 8px;
       background: rgba(127, 127, 127, 0.06);
+    }
+    .cat-item.series-active {
+      font-weight: 600;
+      color: var(--series-color);
+      border-left: 3px solid var(--series-color);
+      padding-left: 8px;
+      background: var(--series-bg);
     }
     .cat-check-mark {
       display: inline-block;
@@ -731,7 +826,7 @@
     <!-- 關鍵字搜尋列 -->
     <div class="search-bar-wrap" id="search-container" style="display:none;">
       <span class="search-icon">🔍</span>
-      <input type="text" id="search-input" placeholder="搜尋書名或作者..." oninput="handleSearchInput()">
+      <input type="text" id="search-input" placeholder="搜尋書名、作者或系列..." oninput="handleSearchInput()">
       <button id="btn-clear-search" onclick="clearSearch()" title="清除搜尋">✕</button>
     </div>
     <div id="book-list"></div>
@@ -739,6 +834,8 @@
 
   <article id="reader-view">
     <div id="book-content"></div>
+    <!-- 同系列本地端上下篇關聯跳轉卡片 -->
+    <div id="series-nav-box"></div>
   </article>
 
   <!-- 仿 Google 文件右側快速捲動拉桿 -->
@@ -760,19 +857,18 @@
     </div>
   </div>
 
-  <!-- 書架分類抽屜（點擊「我的書架 ▾」展開，支援多選標籤聯集 OR 過濾） -->
+  <!-- 書架分類抽屜（點擊「我的書架 ▾」展開，支援 Series 系列與多選 Tag） -->
   <div id="cat-overlay" class="drawer-overlay" onclick="closeCategoryDrawer()"></div>
   <div id="cat-drawer">
     <div class="drawer-header">
       <div style="display: flex; align-items: center; gap: 6px;">
-        <h3 style="font-size: 16px;">#Tags</h3>
-        <span style="font-size: 11px; opacity: 0.55;">(可多選)</span>
+        <h3 style="font-size: 16px;">#Tags & Series</h3>
       </div>
       <button class="btn-secondary" style="padding: 2px 8px;" onclick="closeCategoryDrawer()">✕</button>
     </div>
     <div id="cat-list" style="flex: 1; overflow-y: auto;"></div>
     <div class="cat-search-box">
-      <input type="text" id="cat-search-input" placeholder="搜尋分類標籤..." oninput="handleCatSearchInput()">
+      <input type="text" id="cat-search-input" placeholder="搜尋系列或分類標籤..." oninput="handleCatSearchInput()">
       <button id="btn-clear-cat-search" onclick="clearCatSearch()" title="清除搜尋">✕</button>
     </div>
   </div>
@@ -835,11 +931,12 @@
       }
     }
 
-    // --- 1. IndexedDB 與分類狀態管理（支援多選 Tag 聯集 OR 過濾） ---
+    // --- 1. IndexedDB 與分類狀態管理 ---
     let db;
     let categories = JSON.parse(localStorage.getItem('reader_categories') || '[]');
-    let activeFilterMode = 'ALL'; // 'ALL' | 'UNCATEGORIZED' | 'TAGS'
-    let selectedFilterTags = [];   // 多選的自訂標籤陣列（聯集 OR 過濾：包含任一即成立）
+    let activeFilterMode = 'ALL'; // 'ALL' | 'UNCATEGORIZED' | 'TAGS' | 'SERIES'
+    let selectedFilterTags = [];   // 多選自訂標籤陣列（聯集 OR 過濾）
+    let activeSeriesFilter = null; // 單選系列名稱
     let currentCatSearchQuery = '';
     let editingTagBookId = null;
 
@@ -856,7 +953,10 @@
     };
     req.onsuccess = (e) => {
       db = e.target.result;
-      renderBookList();
+      // 啟動時自動掃描現有書庫，為舊書補齊 Series 資訊（無需重新匯入檔案）
+      migrateExistingBooksSeries().then(() => {
+        renderBookList();
+      });
     };
 
     function saveBook(book, shouldReRender = true) {
@@ -882,6 +982,15 @@
       });
     }
 
+    function getAllBooksAsync() {
+      return new Promise((resolve) => {
+        const tx = db.transaction('books', 'readonly');
+        const req = tx.objectStore('books').getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => resolve([]);
+      });
+    }
+
     function deleteBook(id) {
       if (!confirm('確定刪除這本書嗎？空間將會直接釋出。')) return;
       const tx = db.transaction('books', 'readwrite');
@@ -898,7 +1007,83 @@
       });
     }
 
-    // --- 分類抽屜（多選）與標籤勾選彈窗邏輯 ---
+    // --- 解析 #preface 中的 Series 系列與集數資訊 ---
+    function extractSeriesInfoFromContainer(rootEl) {
+      if (!rootEl) return null;
+      const dts = Array.from(rootEl.querySelectorAll('dl.tags dt, dt'));
+      for (const dt of dts) {
+        const label = dt.textContent.trim().toLowerCase();
+        if (label.startsWith('series')) {
+          const dd = dt.nextElementSibling;
+          if (!dd) continue;
+
+          const link = dd.querySelector('a[href*="/series/"]') || dd.querySelector('a');
+          const rawText = dd.textContent.replace(/\s+/g, ' ').trim();
+          const seriesName = link
+            ? link.textContent.trim()
+            : rawText.replace(/^Part\s*\d+\s*of\s*/i, '').trim();
+
+          if (!seriesName) continue;
+
+          let seriesId = null;
+          if (link && link.getAttribute('href')) {
+            const idMatch = link.getAttribute('href').match(/\/series\/(\d+)/);
+            if (idMatch && idMatch[1]) {
+              seriesId = 'series_' + idMatch[1];
+            }
+          }
+
+          let part = 1;
+          const partMatch = rawText.match(/Part\s*(\d+)/i);
+          if (partMatch && partMatch[1]) {
+            part = parseInt(partMatch[1], 10);
+          }
+
+          return {
+            seriesId: seriesId || ('series_name_' + seriesName),
+            seriesName: seriesName,
+            seriesPart: part
+          };
+        }
+      }
+      return null;
+    }
+
+    // 自動整理更新既有資料庫的舊書（直接讀取存好的 prefaceHtml 補全 Series）
+    async function migrateExistingBooksSeries() {
+      const allBooks = await getAllBooksAsync();
+      let updatedCount = 0;
+      const booksToSave = [];
+
+      for (const book of allBooks) {
+        if (!book.seriesChecked && book.prefaceHtml) {
+          const tempDiv = document.createElement('div');
+          tempDiv.innerHTML = book.prefaceHtml;
+          const info = extractSeriesInfoFromContainer(tempDiv);
+          if (info) {
+            book.seriesId = info.seriesId;
+            book.seriesName = info.seriesName;
+            book.seriesPart = info.seriesPart;
+          }
+          book.seriesChecked = true;
+          booksToSave.push(book);
+          updatedCount++;
+        }
+      }
+
+      if (booksToSave.length > 0) {
+        await new Promise((resolve) => {
+          const tx = db.transaction('books', 'readwrite');
+          const store = tx.objectStore('books');
+          booksToSave.forEach(b => store.put(b));
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+      }
+      return updatedCount;
+    }
+
+    // --- 分類抽屜（Series 系列 + 多選 #Tags）與標籤勾選彈窗邏輯 ---
     function handleHeaderTitleClick() {
       if (!currentBookId) {
         openCategoryDrawer();
@@ -943,9 +1128,9 @@
         catListEl.innerHTML = '';
 
         const totalCount = allBooks.length;
-        const uncatCount = allBooks.filter(b => !b.tags || b.tags.length === 0).length;
+        const uncatCount = allBooks.filter(b => (!b.tags || b.tags.length === 0) && !b.seriesName).length;
 
-        // 1. 全部書籍（單選重置）
+        // 1. 全部書籍
         if (!currentCatSearchQuery || '全部書籍'.includes(currentCatSearchQuery)) {
           const allItem = document.createElement('div');
           allItem.className = `cat-item ${activeFilterMode === 'ALL' ? 'active' : ''}`;
@@ -954,7 +1139,7 @@
           catListEl.appendChild(allItem);
         }
 
-        // 2. 未分類（單選重置）
+        // 2. 未分類（無自訂 Tag 也無 Series）
         if (!currentCatSearchQuery || '未分類'.includes(currentCatSearchQuery)) {
           const uncatItem = document.createElement('div');
           uncatItem.className = `cat-item ${activeFilterMode === 'UNCATEGORIZED' ? 'active' : ''}`;
@@ -963,38 +1148,91 @@
           catListEl.appendChild(uncatItem);
         }
 
-        // 3. 自訂原作 / CP 列表（支援多選切換）
+        // 3. 自動歸類的 📚 Series 系列區塊
+        const seriesMap = new Map();
+        allBooks.forEach(b => {
+          if (b.seriesName) {
+            seriesMap.set(b.seriesName, (seriesMap.get(b.seriesName) || 0) + 1);
+          }
+        });
+        const allSeriesNames = Array.from(seriesMap.keys()).sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+        const filteredSeries = currentCatSearchQuery
+          ? allSeriesNames.filter(s => s.toLowerCase().includes(currentCatSearchQuery))
+          : allSeriesNames;
+
+        if (filteredSeries.length > 0) {
+          const secHeader = document.createElement('div');
+          secHeader.className = 'cat-section-title';
+          secHeader.textContent = '📚 Series 系列';
+          catListEl.appendChild(secHeader);
+
+          filteredSeries.forEach(sName => {
+            const isSelected = activeFilterMode === 'SERIES' && activeSeriesFilter === sName;
+            const count = seriesMap.get(sName) || 0;
+            const item = document.createElement('div');
+            item.className = `cat-item ${isSelected ? 'series-active' : ''}`;
+            item.innerHTML = `
+              <span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(sName)}</span>
+              <span class="cat-count">${count} 篇</span>
+            `;
+            item.onclick = () => selectSeriesFilter(sName);
+            catListEl.appendChild(item);
+          });
+        }
+
+        // 4. 自訂 #Tags 區塊（支援多選聯集 OR）
         const filteredCategories = currentCatSearchQuery
           ? categories.filter(cat => cat.toLowerCase().includes(currentCatSearchQuery))
           : categories;
 
-        filteredCategories.forEach(cat => {
-          const isSelected = activeFilterMode === 'TAGS' && selectedFilterTags.includes(cat);
-          const count = allBooks.filter(b => b.tags && b.tags.includes(cat)).length;
-          const item = document.createElement('div');
-          item.className = `cat-item ${isSelected ? 'active' : ''}`;
-          item.innerHTML = `
-            <div style="display:flex; align-items:center; flex:1; overflow:hidden;">
-              <span class="cat-check-mark">${isSelected ? '✓' : ''}</span>
-              <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(cat)}</span>
-            </div>
-            <div style="display:flex; align-items:center;">
-              <span class="cat-count">${count}</span>
-              <button class="cat-del-btn" onclick="event.stopPropagation(); deleteCategory('${escapeHtml(cat)}')" title="刪除此分類">✕</button>
-            </div>
-          `;
-          item.onclick = () => toggleCategoryTagFilter(cat);
-          catListEl.appendChild(item);
-        });
+        if (filteredCategories.length > 0) {
+          const tagHeader = document.createElement('div');
+          tagHeader.className = 'cat-section-title';
+          tagHeader.textContent = '🏷️ #Tags (可多選)';
+          catListEl.appendChild(tagHeader);
+
+          filteredCategories.forEach(cat => {
+            const isSelected = activeFilterMode === 'TAGS' && selectedFilterTags.includes(cat);
+            const count = allBooks.filter(b => b.tags && b.tags.includes(cat)).length;
+            const item = document.createElement('div');
+            item.className = `cat-item ${isSelected ? 'active' : ''}`;
+            item.innerHTML = `
+              <div style="display:flex; align-items:center; flex:1; overflow:hidden;">
+                <span class="cat-check-mark">${isSelected ? '✓' : ''}</span>
+                <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(cat)}</span>
+              </div>
+              <div style="display:flex; align-items:center;">
+                <span class="cat-count">${count}</span>
+                <button class="cat-del-btn" onclick="event.stopPropagation(); deleteCategory('${escapeHtml(cat)}')" title="刪除此分類">✕</button>
+              </div>
+            `;
+            item.onclick = () => toggleCategoryTagFilter(cat);
+            catListEl.appendChild(item);
+          });
+        }
 
         if (catListEl.children.length === 0) {
-          catListEl.innerHTML = `<div style="text-align:center; font-size:13px; opacity:0.5; padding:20px 0;">找不到符合的分類</div>`;
+          catListEl.innerHTML = `<div style="text-align:center; font-size:13px; opacity:0.5; padding:20px 0;">找不到符合的系列或分類</div>`;
         }
       };
     }
 
     function selectSpecialFilter(mode) {
       activeFilterMode = mode;
+      selectedFilterTags = [];
+      activeSeriesFilter = null;
+      updateShelfHeaderTitle();
+      closeCategoryDrawer();
+      renderBookList();
+    }
+
+    function selectSeriesFilter(seriesName) {
+      if (activeFilterMode === 'SERIES' && activeSeriesFilter === seriesName) {
+        selectSpecialFilter('ALL');
+        return;
+      }
+      activeFilterMode = 'SERIES';
+      activeSeriesFilter = seriesName;
       selectedFilterTags = [];
       updateShelfHeaderTitle();
       closeCategoryDrawer();
@@ -1003,6 +1241,7 @@
 
     function toggleCategoryTagFilter(cat) {
       activeFilterMode = 'TAGS';
+      activeSeriesFilter = null;
       if (selectedFilterTags.includes(cat)) {
         selectedFilterTags = selectedFilterTags.filter(t => t !== cat);
       } else {
@@ -1024,6 +1263,8 @@
         titleEl.textContent = '我的書架 ▾';
       } else if (activeFilterMode === 'UNCATEGORIZED') {
         titleEl.textContent = '未分類 ▾';
+      } else if (activeFilterMode === 'SERIES' && activeSeriesFilter) {
+        titleEl.textContent = `📚 ${activeSeriesFilter} ▾`;
       } else if (selectedFilterTags.length === 1) {
         titleEl.textContent = `${selectedFilterTags[0]} ▾`;
       } else {
@@ -1251,9 +1492,11 @@
       }
 
       let prefaceHtml = '';
+      let seriesInfo = null;
       const preface = doc.querySelector('#preface');
       if (preface) {
         prefaceHtml = preface.innerHTML;
+        seriesInfo = extractSeriesInfoFromContainer(preface);
       }
 
       doc.querySelectorAll('#afterword, .afterword').forEach(node => node.remove());
@@ -1309,6 +1552,10 @@
         title: title,
         author: author,
         prefaceHtml: prefaceHtml,
+        seriesId: seriesInfo ? seriesInfo.seriesId : (existingBook ? existingBook.seriesId : null),
+        seriesName: seriesInfo ? seriesInfo.seriesName : (existingBook ? existingBook.seriesName : null),
+        seriesPart: seriesInfo ? seriesInfo.seriesPart : (existingBook ? existingBook.seriesPart : null),
+        seriesChecked: true,
         chapters: chapters,
         htmlContent: container.innerHTML,
         tags: existingBook && existingBook.tags ? existingBook.tags : [],
@@ -1376,22 +1623,25 @@
           return;
         }
 
-        // 1. 依頂部選定的分類（單選或多重標籤聯集 OR：包含任一即成立）過濾
+        // 1. 依頂部選定的分類過濾（全部 / 未分類 / Series 系列 / 多重標籤聯集 OR）
         let filteredBooks = allBooks;
         if (activeFilterMode === 'UNCATEGORIZED') {
-          filteredBooks = filteredBooks.filter(b => !b.tags || b.tags.length === 0);
+          filteredBooks = filteredBooks.filter(b => (!b.tags || b.tags.length === 0) && !b.seriesName);
+        } else if (activeFilterMode === 'SERIES' && activeSeriesFilter) {
+          filteredBooks = filteredBooks.filter(b => b.seriesName === activeSeriesFilter);
         } else if (activeFilterMode === 'TAGS' && selectedFilterTags.length > 0) {
           filteredBooks = filteredBooks.filter(b =>
             b.tags && selectedFilterTags.some(tag => b.tags.includes(tag))
           );
         }
 
-        // 2. 依搜尋關鍵字過濾
+        // 2. 依搜尋關鍵字過濾（支援書名、作者、系列名稱）
         if (currentSearchQuery) {
           filteredBooks = filteredBooks.filter(b => {
             const matchTitle = (b.title || '').toLowerCase().includes(currentSearchQuery);
             const matchAuthor = (b.author || '').toLowerCase().includes(currentSearchQuery);
-            return matchTitle || matchAuthor;
+            const matchSeries = (b.seriesName || '').toLowerCase().includes(currentSearchQuery);
+            return matchTitle || matchAuthor || matchSeries;
           });
         }
 
@@ -1400,20 +1650,25 @@
           return;
         }
 
-        filteredBooks.sort((a, b) => {
-          if (a.isPinned && !b.isPinned) return -1;
-          if (!a.isPinned && b.isPinned) return 1;
+        // 3. 排序：若正在檢視單一 Series 系列，依集數（Part 1 -> Part 2...）順序排列；否則依愛心釘選 + 最新閱讀排序
+        if (activeFilterMode === 'SERIES') {
+          filteredBooks.sort((a, b) => (a.seriesPart || 1) - (b.seriesPart || 1));
+        } else {
+          filteredBooks.sort((a, b) => {
+            if (a.isPinned && !b.isPinned) return -1;
+            if (!a.isPinned && b.isPinned) return 1;
 
-          if (a.isPinned && b.isPinned) {
-            const scoreA = Math.max(a.lastReadAt || 0, a.pinnedAt || 0);
-            const scoreB = Math.max(b.lastReadAt || 0, b.pinnedAt || 0);
+            if (a.isPinned && b.isPinned) {
+              const scoreA = Math.max(a.lastReadAt || 0, a.pinnedAt || 0);
+              const scoreB = Math.max(b.lastReadAt || 0, b.pinnedAt || 0);
+              return scoreB - scoreA;
+            }
+
+            const scoreA = Math.max(a.lastReadAt || 0, a.updatedAt || 0);
+            const scoreB = Math.max(b.lastReadAt || 0, b.updatedAt || 0);
             return scoreB - scoreA;
-          }
-
-          const scoreA = Math.max(a.lastReadAt || 0, a.updatedAt || 0);
-          const scoreB = Math.max(b.lastReadAt || 0, b.updatedAt || 0);
-          return scoreB - scoreA;
-        });
+          });
+        }
 
         filteredBooks.forEach(b => {
           const card = document.createElement('div');
@@ -1435,6 +1690,10 @@
             progressText = `進度：第 ${currentChNum} / ${totalChapters} 章`;
           }
 
+          const seriesHtml = b.seriesName
+            ? `<span class="book-series-pill">📚 ${escapeHtml(b.seriesName)}${b.seriesPart ? ' #' + b.seriesPart : ''}</span>`
+            : '';
+
           const tagsHtml = (b.tags && b.tags.length > 0)
             ? b.tags.map(t => `<span class="book-tag-pill">#${escapeHtml(t)}</span>`).join('')
             : '';
@@ -1454,7 +1713,7 @@
               </div>
               <div class="book-card-bottom">
                 <div class="book-meta" onclick="openTagModal('${b.id}')" title="點擊設定原作/CP分類">
-                  ${escapeHtml(b.author)} · ${totalChapters} 個章節${tagsHtml}
+                  ${escapeHtml(b.author)} · ${totalChapters} 個章節${seriesHtml}${tagsHtml}
                 </div>
                 <div class="book-progress">${progressText}</div>
               </div>
@@ -1476,7 +1735,7 @@
       btn.textContent = panel.classList.contains('open') ? '收起' : '資訊';
     }
 
-    // --- 4. 閱讀器、進度計算、目錄與快速捲動拉桿 ---
+    // --- 4. 閱讀器、系列本地端關聯跳轉、目錄與快速捲動拉桿 ---
     let currentBookId = null;
     let activeBook = null;
     let saveScrollTimeout = null;
@@ -1578,6 +1837,65 @@
       if (isDraggingFastScroll) endFastScrollDrag();
     });
 
+    // 建立本地端同系列上下篇導覽卡片
+    async function buildSeriesNavigation(book) {
+      const navBox = document.getElementById('series-nav-box');
+      navBox.style.display = 'none';
+      navBox.innerHTML = '';
+
+      if (!book.seriesName) return;
+
+      const allBooks = await getAllBooksAsync();
+      const siblings = allBooks
+        .filter(b => b.seriesName === book.seriesName)
+        .sort((a, b) => (a.seriesPart || 1) - (b.seriesPart || 1));
+
+      if (siblings.length <= 1) return;
+
+      const currentIdx = siblings.findIndex(b => b.id === book.id);
+      if (currentIdx === -1) return;
+
+      const prevBook = currentIdx > 0 ? siblings[currentIdx - 1] : null;
+      const nextBook = currentIdx < siblings.length - 1 ? siblings[currentIdx + 1] : null;
+
+      let buttonsHtml = '';
+      if (nextBook) {
+        buttonsHtml += `
+          <button class="series-nav-btn next-part" onclick="switchSeriesBook('${nextBook.id}')">
+            <span class="series-nav-btn-text">下一篇：${escapeHtml(nextBook.title)}</span>
+            <span class="series-nav-label">Part ${nextBook.seriesPart || (currentIdx + 2)} →</span>
+          </button>
+        `;
+      }
+      if (prevBook) {
+        buttonsHtml += `
+          <button class="series-nav-btn" onclick="switchSeriesBook('${prevBook.id}')">
+            <span class="series-nav-label">← Part ${prevBook.seriesPart || currentIdx}</span>
+            <span class="series-nav-btn-text" style="text-align:right;">上一篇：${escapeHtml(prevBook.title)}</span>
+          </button>
+        `;
+      }
+
+      navBox.innerHTML = `
+        <div class="series-nav-header">
+          <span>📚 系列：${escapeHtml(book.seriesName)}</span>
+          <span>本地已收錄 ${siblings.length} 篇（第 ${currentIdx + 1} 篇）</span>
+        </div>
+        <div class="series-nav-actions">${buttonsHtml}</div>
+      `;
+      navBox.style.display = 'block';
+    }
+
+    function switchSeriesBook(targetBookId) {
+      // 切換前先儲存目前這本的閱讀進度
+      if (currentBookId && activeBook) {
+        updateReaderProgress(true);
+        activeBook.lastScroll = window.scrollY;
+        saveBook(activeBook, false);
+      }
+      openReader(targetBookId);
+    }
+
     function openReader(id) {
       getBook(id, (book) => {
         if (!book) return;
@@ -1606,6 +1924,7 @@
         contentEl.innerHTML = book.htmlContent;
 
         buildToc(book);
+        buildSeriesNavigation(book);
 
         window.removeEventListener('scroll', handleReaderScroll);
         window.addEventListener('scroll', handleReaderScroll, { passive: true });
@@ -1757,6 +2076,7 @@
       fastScrollThumb.classList.remove('visible', 'dragging');
 
       document.getElementById('reader-view').style.display = 'none';
+      document.getElementById('series-nav-box').style.display = 'none';
       document.getElementById('reader-bottom-bar').style.display = 'none';
       document.getElementById('btn-back').style.display = 'none';
       document.getElementById('btn-toc').style.display = 'none';
