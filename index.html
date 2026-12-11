@@ -106,6 +106,29 @@
       border: 1px solid var(--border-color);
     }
 
+    /* 卡片操作列圖示按鈕統一尺寸 */
+    .btn-action-icon {
+      width: 32px;
+      height: 30px;
+      padding: 0;
+      border-radius: 7px;
+      flex-shrink: 0;
+      transition: transform 0.12s ease, opacity 0.15s ease, background-color 0.15s ease;
+    }
+    .btn-action-icon:active {
+      transform: scale(0.9);
+    }
+    .btn-action-icon svg {
+      width: 16px;
+      height: 16px;
+      display: block;
+    }
+    .btn-action-icon.btn-delete:hover,
+    .btn-action-icon.btn-delete:active {
+      color: #ef4444;
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+
     /* 無外框純圖標愛心按鈕 */
     .btn-heart {
       background: transparent !important;
@@ -195,13 +218,13 @@
       padding: 14px 16px 12px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 7px;
     }
     .book-card-top {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
     }
     .book-title {
       font-weight: 600;
@@ -227,7 +250,7 @@
     /* 點擊作者列觸發標籤設定 */
     .book-meta {
       font-size: 13px;
-      opacity: 0.78;
+      opacity: 0.72;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -241,27 +264,36 @@
       background: var(--note-bg);
       opacity: 1;
     }
+    /* 獨立下移一行的系列與標籤列 */
+    .book-card-tags {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding-top: 2px;
+      cursor: pointer;
+    }
     .book-series-pill {
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
       background: var(--series-bg);
       color: var(--series-color);
-      font-size: 11px;
+      font-size: 11.5px;
       font-weight: 600;
-      padding: 1px 6px;
-      border-radius: 4px;
-      margin-left: 6px;
-      vertical-align: middle;
+      padding: 2px 8px;
+      border-radius: 5px;
+      line-height: 1.3;
     }
     .book-tag-pill {
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
       background: var(--tag-bg);
       color: var(--primary);
-      font-size: 11px;
+      font-size: 11.5px;
       font-weight: 500;
-      padding: 1px 6px;
-      border-radius: 4px;
-      margin-left: 6px;
-      vertical-align: middle;
+      padding: 2px 8px;
+      border-radius: 5px;
+      line-height: 1.3;
     }
     .book-progress {
       font-size: 12px;
@@ -940,6 +972,12 @@
     let currentCatSearchQuery = '';
     let editingTagBookId = null;
 
+    // SVG 圖示常數（資訊 / 收起 / 閱讀 / 刪除）
+    const ICON_INFO = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`;
+    const ICON_COLLAPSE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>`;
+    const ICON_READ = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`;
+    const ICON_DELETE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`;
+
     function saveCategories() {
       localStorage.setItem('reader_categories', JSON.stringify(categories));
     }
@@ -953,7 +991,6 @@
     };
     req.onsuccess = (e) => {
       db = e.target.result;
-      // 啟動時自動掃描現有書庫，為舊書補齊 Series 資訊（無需重新匯入檔案）
       migrateExistingBooksSeries().then(() => {
         renderBookList();
       });
@@ -1049,7 +1086,7 @@
       return null;
     }
 
-    // 自動整理更新既有資料庫的舊書（直接讀取存好的 prefaceHtml 補全 Series）
+    // 自動整理更新既有資料庫的舊書
     async function migrateExistingBooksSeries() {
       const allBooks = await getAllBooksAsync();
       let updatedCount = 0;
@@ -1139,7 +1176,7 @@
           catListEl.appendChild(allItem);
         }
 
-        // 2. 未分類（無自訂 Tag 也無 Series）
+        // 2. 未分類
         if (!currentCatSearchQuery || '未分類'.includes(currentCatSearchQuery)) {
           const uncatItem = document.createElement('div');
           uncatItem.className = `cat-item ${activeFilterMode === 'UNCATEGORIZED' ? 'active' : ''}`;
@@ -1301,7 +1338,7 @@
       };
     }
 
-    // 點擊作者開啟單本書的分類設定視窗
+    // 點擊作者或標籤列開啟單本書的分類設定視窗
     function openTagModal(bookId) {
       getBook(bookId, (book) => {
         if (!book) return;
@@ -1606,7 +1643,7 @@
       }
     }
 
-    // --- 3. 書架渲染 ---
+    // --- 3. 書架渲染（操作按鈕改為 Icon，系列與標籤下移至第三行） ---
     function renderBookList() {
       const tx = db.transaction('books', 'readonly');
       const req = tx.objectStore('books').getAll();
@@ -1623,7 +1660,7 @@
           return;
         }
 
-        // 1. 依頂部選定的分類過濾（全部 / 未分類 / Series 系列 / 多重標籤聯集 OR）
+        // 1. 依頂部選定的分類過濾
         let filteredBooks = allBooks;
         if (activeFilterMode === 'UNCATEGORIZED') {
           filteredBooks = filteredBooks.filter(b => (!b.tags || b.tags.length === 0) && !b.seriesName);
@@ -1635,7 +1672,7 @@
           );
         }
 
-        // 2. 依搜尋關鍵字過濾（支援書名、作者、系列名稱）
+        // 2. 依搜尋關鍵字過濾
         if (currentSearchQuery) {
           filteredBooks = filteredBooks.filter(b => {
             const matchTitle = (b.title || '').toLowerCase().includes(currentSearchQuery);
@@ -1650,7 +1687,7 @@
           return;
         }
 
-        // 3. 排序：若正在檢視單一 Series 系列，依集數（Part 1 -> Part 2...）順序排列；否則依愛心釘選 + 最新閱讀排序
+        // 3. 排序
         if (activeFilterMode === 'SERIES') {
           filteredBooks.sort((a, b) => (a.seriesPart || 1) - (b.seriesPart || 1));
         } else {
@@ -1690,12 +1727,19 @@
             progressText = `進度：第 ${currentChNum} / ${totalChapters} 章`;
           }
 
-          const seriesHtml = b.seriesName
+          const hasSeries = !!b.seriesName;
+          const hasTags = b.tags && b.tags.length > 0;
+
+          const seriesHtml = hasSeries
             ? `<span class="book-series-pill">📚 ${escapeHtml(b.seriesName)}${b.seriesPart ? ' #' + b.seriesPart : ''}</span>`
             : '';
 
-          const tagsHtml = (b.tags && b.tags.length > 0)
+          const tagsHtml = hasTags
             ? b.tags.map(t => `<span class="book-tag-pill">#${escapeHtml(t)}</span>`).join('')
+            : '';
+
+          const tagsRowHtml = (hasSeries || hasTags)
+            ? `<div class="book-card-tags" onclick="openTagModal('${b.id}')" title="點擊設定原作/CP分類">${seriesHtml}${tagsHtml}</div>`
             : '';
 
           card.innerHTML = `
@@ -1706,17 +1750,18 @@
                   <button class="btn-heart" onclick="togglePin('${b.id}')" title="${isPinned ? '取消釘選' : '釘選'}">
                     ${isPinned ? '❤️' : '🩶'}
                   </button>
-                  ${hasPreface ? `<button class="btn-secondary" onclick="togglePreface('${prefacePanelId}', this)">資訊</button>` : ''}
-                  <button onclick="openReader('${b.id}')">閱讀</button>
-                  <button class="btn-secondary" onclick="deleteBook('${b.id}')">刪除</button>
+                  ${hasPreface ? `<button class="btn-secondary btn-action-icon" onclick="togglePreface('${prefacePanelId}', this)" title="資訊">${ICON_INFO}</button>` : ''}
+                  <button class="btn-action-icon" onclick="openReader('${b.id}')" title="閱讀">${ICON_READ}</button>
+                  <button class="btn-secondary btn-action-icon btn-delete" onclick="deleteBook('${b.id}')" title="刪除">${ICON_DELETE}</button>
                 </div>
               </div>
               <div class="book-card-bottom">
                 <div class="book-meta" onclick="openTagModal('${b.id}')" title="點擊設定原作/CP分類">
-                  ${escapeHtml(b.author)} · ${totalChapters} 個章節${seriesHtml}${tagsHtml}
+                  ${escapeHtml(b.author)} · ${totalChapters} 個章節
                 </div>
                 <div class="book-progress">${progressText}</div>
               </div>
+              ${tagsRowHtml}
             </div>
             <div class="progress-track">
               <div class="progress-fill" style="width: ${progressPercent}%;"></div>
@@ -1732,7 +1777,9 @@
       const panel = document.getElementById(panelId);
       if (!panel) return;
       panel.classList.toggle('open');
-      btn.textContent = panel.classList.contains('open') ? '收起' : '資訊';
+      const isOpen = panel.classList.contains('open');
+      btn.innerHTML = isOpen ? ICON_COLLAPSE : ICON_INFO;
+      btn.title = isOpen ? '收起' : '資訊';
     }
 
     // --- 4. 閱讀器、系列本地端關聯跳轉、目錄與快速捲動拉桿 ---
@@ -1887,7 +1934,6 @@
     }
 
     function switchSeriesBook(targetBookId) {
-      // 切換前先儲存目前這本的閱讀進度
       if (currentBookId && activeBook) {
         updateReaderProgress(true);
         activeBook.lastScroll = window.scrollY;
