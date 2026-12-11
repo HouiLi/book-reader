@@ -1010,7 +1010,7 @@
     };
     req.onsuccess = (e) => {
       db = e.target.result;
-      migrateExistingBooksSeries().then(() => {
+      migrateExistingBooksMetadata().then(() => {
         renderBookList();
       });
     };
@@ -1105,23 +1105,79 @@
       return null;
     }
 
-    // 自動整理更新既有資料庫的舊書
-    async function migrateExistingBooksSeries() {
+    // --- 解析 #preface Stats 中的 Chapters 狀態（如 5/?、5/5、1/1） ---
+    function extractChapterStatFromContainer(rootEl) {
+      if (!rootEl) return null;
+      const dts = Array.from(rootEl.querySelectorAll('dl.tags dt, dt'));
+      for (const dt of dts) {
+        const label = dt.textContent.trim().toLowerCase();
+        if (label.startsWith('stats')) {
+          const dd = dt.nextElementSibling;
+          if (!dd) continue;
+          const text = dd.textContent.replace(/\s+/g, ' ').trim();
+          const match = text.match(/Chapters:\s*(\d+\s*\/\s*(?:\d+|\?))/i);
+          if (match && match[1]) {
+            return match[1].replace(/\s+/g, '');
+          }
+        }
+      }
+      const fallbackText = rootEl.textContent.replace(/\s+/g, ' ');
+      const fallbackMatch = fallbackText.match(/Chapters:\s*(\d+\s*\/\s*(?:\d+|\?))/i);
+      if (fallbackMatch && fallbackMatch[1]) {
+        return fallbackMatch[1].replace(/\s+/g, '');
+      }
+      return null;
+    }
+
+    // 格式化書架上「作者 · chs. n」的章節顯示文字：未完結顯示 chs. n/?（或 n/m），完結 n/n 則只顯示 chs. n
+    function formatChapterCountDisplay(book) {
+      const totalChapters = book.chapters ? book.chapters.length : 1;
+      const stat = book.chapterStat; // 例如 "3/?" 或 "5/5" 或 "4/10"
+      if (stat && stat.includes('/')) {
+        const parts = stat.split('/');
+        const currentStr = parts[0].trim();
+        const expectedStr = parts[1].trim();
+        if (expectedStr === '?' || currentStr !== expectedStr) {
+          return `chs. ${stat}`;
+        }
+      }
+      return `chs. ${totalChapters}`;
+    }
+
+    // 自動整理更新既有資料庫的舊書（補全 Series 與 Stats Chapters 狀態）
+    async function migrateExistingBooksMetadata() {
       const allBooks = await getAllBooksAsync();
       let updatedCount = 0;
       const booksToSave = [];
 
       for (const book of allBooks) {
-        if (!book.seriesChecked && book.prefaceHtml) {
+        let changed = false;
+        if ((!book.seriesChecked || !book.chapterStatChecked) && book.prefaceHtml) {
           const tempDiv = document.createElement('div');
           tempDiv.innerHTML = book.prefaceHtml;
-          const info = extractSeriesInfoFromContainer(tempDiv);
-          if (info) {
-            book.seriesId = info.seriesId;
-            book.seriesName = info.seriesName;
-            book.seriesPart = info.seriesPart;
+
+          if (!book.seriesChecked) {
+            const info = extractSeriesInfoFromContainer(tempDiv);
+            if (info) {
+              book.seriesId = info.seriesId;
+              book.seriesName = info.seriesName;
+              book.seriesPart = info.seriesPart;
+            }
+            book.seriesChecked = true;
+            changed = true;
           }
-          book.seriesChecked = true;
+
+          if (!book.chapterStatChecked) {
+            const stat = extractChapterStatFromContainer(tempDiv);
+            if (stat) {
+              book.chapterStat = stat;
+            }
+            book.chapterStatChecked = true;
+            changed = true;
+          }
+        }
+
+        if (changed) {
           booksToSave.push(book);
           updatedCount++;
         }
@@ -1295,7 +1351,6 @@
       renderBookList();
     }
 
-    // 在卡片上點擊 #Tag 時快速切換單一標籤過濾（若已在該單一標籤下再點一次則取消過濾）
     function quickFilterByTag(cat) {
       if (activeFilterMode === 'TAGS' && selectedFilterTags.length === 1 && selectedFilterTags[0] === cat) {
         selectSpecialFilter('ALL');
@@ -1562,10 +1617,12 @@
 
       let prefaceHtml = '';
       let seriesInfo = null;
+      let chapterStat = null;
       const preface = doc.querySelector('#preface');
       if (preface) {
         prefaceHtml = preface.innerHTML;
         seriesInfo = extractSeriesInfoFromContainer(preface);
+        chapterStat = extractChapterStatFromContainer(preface);
       }
 
       doc.querySelectorAll('#afterword, .afterword').forEach(node => node.remove());
@@ -1625,6 +1682,8 @@
         seriesName: seriesInfo ? seriesInfo.seriesName : (existingBook ? existingBook.seriesName : null),
         seriesPart: seriesInfo ? seriesInfo.seriesPart : (existingBook ? existingBook.seriesPart : null),
         seriesChecked: true,
+        chapterStat: chapterStat,
+        chapterStatChecked: true,
         chapters: chapters,
         htmlContent: container.innerHTML,
         tags: existingBook && existingBook.tags ? existingBook.tags : [],
@@ -1675,7 +1734,7 @@
       }
     }
 
-    // --- 3. 書架渲染（卡片上的 #Tag 與系列可直接點擊快速過濾） ---
+    // --- 3. 書架渲染 ---
     function renderBookList() {
       const tx = db.transaction('books', 'readonly');
       const req = tx.objectStore('books').getAll();
@@ -1748,6 +1807,7 @@
           const prefacePanelId = `preface-${b.id}`;
 
           const totalChapters = b.chapters ? b.chapters.length : 1;
+          const chapterCountLabel = formatChapterCountDisplay(b);
           const isStarted = b.lastScroll > 80 || (b.lastChapterIndex !== undefined && b.lastChapterIndex > 0) || (b.lastPercent > 0);
           
           let progressText = '尚未閱讀';
@@ -1756,7 +1816,7 @@
           if (isStarted) {
             const currentChNum = (b.lastChapterIndex !== undefined ? b.lastChapterIndex : 0) + 1;
             progressPercent = b.lastPercent !== undefined ? b.lastPercent : Math.min(100, Math.round((currentChNum / totalChapters) * 100));
-            progressText = `進度：第 ${currentChNum} / ${totalChapters} 章`;
+            progressText = `chs. ${currentChNum}/${totalChapters}`;
           }
 
           const hasSeries = !!b.seriesName;
@@ -1793,7 +1853,7 @@
               </div>
               <div class="book-card-bottom">
                 <div class="book-meta" onclick="openTagModal('${b.id}')" title="點擊設定原作/CP分類">
-                  ${escapeHtml(b.author)} · ${totalChapters} 個章節
+                  ${escapeHtml(b.author)} · ${chapterCountLabel}
                 </div>
                 <div class="book-progress">${progressText}</div>
               </div>
@@ -1805,7 +1865,6 @@
             ${hasPreface ? `<div id="${prefacePanelId}" class="meta-details">${b.prefaceHtml}</div>` : ''}
           `;
 
-          // 綁定第三行點擊事件：點到系列徽章過濾系列、點到 #Tag 過濾標籤、點空白處開啟編輯視窗
           const tagsRowEl = card.querySelector('.book-card-tags');
           if (tagsRowEl) {
             tagsRowEl.addEventListener('click', (e) => {
