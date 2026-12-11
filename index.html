@@ -283,6 +283,15 @@
       padding: 2px 8px;
       border-radius: 5px;
       line-height: 1.3;
+      cursor: pointer;
+      transition: transform 0.1s ease, opacity 0.15s ease, box-shadow 0.15s ease;
+    }
+    .book-series-pill:hover, .book-series-pill:active {
+      opacity: 0.85;
+      transform: scale(0.97);
+    }
+    .book-series-pill.is-filtered {
+      box-shadow: inset 0 0 0 1.5px var(--series-color);
     }
     .book-tag-pill {
       display: inline-flex;
@@ -294,6 +303,16 @@
       padding: 2px 8px;
       border-radius: 5px;
       line-height: 1.3;
+      cursor: pointer;
+      transition: transform 0.1s ease, opacity 0.15s ease, box-shadow 0.15s ease;
+    }
+    .book-tag-pill:hover, .book-tag-pill:active {
+      opacity: 0.85;
+      transform: scale(0.97);
+    }
+    .book-tag-pill.is-filtered {
+      box-shadow: inset 0 0 0 1.5px var(--primary);
+      font-weight: 600;
     }
     .book-progress {
       font-size: 12px;
@@ -1120,7 +1139,7 @@
       return updatedCount;
     }
 
-    // --- 分類抽屜（Series 系列 + 多選 #Tags）與標籤勾選彈窗邏輯 ---
+    // --- 分類抽屜（Series 系列 + 多選 #Tags）與快速點擊過濾邏輯 ---
     function handleHeaderTitleClick() {
       if (!currentBookId) {
         openCategoryDrawer();
@@ -1276,6 +1295,19 @@
       renderBookList();
     }
 
+    // 在卡片上點擊 #Tag 時快速切換單一標籤過濾（若已在該單一標籤下再點一次則取消過濾）
+    function quickFilterByTag(cat) {
+      if (activeFilterMode === 'TAGS' && selectedFilterTags.length === 1 && selectedFilterTags[0] === cat) {
+        selectSpecialFilter('ALL');
+        return;
+      }
+      activeFilterMode = 'TAGS';
+      activeSeriesFilter = null;
+      selectedFilterTags = [cat];
+      updateShelfHeaderTitle();
+      renderBookList();
+    }
+
     function toggleCategoryTagFilter(cat) {
       activeFilterMode = 'TAGS';
       activeSeriesFilter = null;
@@ -1338,7 +1370,7 @@
       };
     }
 
-    // 點擊作者或標籤列開啟單本書的分類設定視窗
+    // 點擊作者或標籤列空白處開啟單本書的分類設定視窗
     function openTagModal(bookId) {
       getBook(bookId, (book) => {
         if (!book) return;
@@ -1643,7 +1675,7 @@
       }
     }
 
-    // --- 3. 書架渲染（操作按鈕改為 Icon，系列與標籤下移至第三行） ---
+    // --- 3. 書架渲染（卡片上的 #Tag 與系列可直接點擊快速過濾） ---
     function renderBookList() {
       const tx = db.transaction('books', 'readonly');
       const req = tx.objectStore('books').getAll();
@@ -1730,16 +1762,20 @@
           const hasSeries = !!b.seriesName;
           const hasTags = b.tags && b.tags.length > 0;
 
+          const isSeriesActive = activeFilterMode === 'SERIES' && activeSeriesFilter === b.seriesName;
           const seriesHtml = hasSeries
-            ? `<span class="book-series-pill">📚 ${escapeHtml(b.seriesName)}${b.seriesPart ? ' #' + b.seriesPart : ''}</span>`
+            ? `<span class="book-series-pill ${isSeriesActive ? 'is-filtered' : ''}" data-series="${escapeHtml(b.seriesName)}" title="點擊過濾此系列">📚 ${escapeHtml(b.seriesName)}${b.seriesPart ? ' #' + b.seriesPart : ''}</span>`
             : '';
 
           const tagsHtml = hasTags
-            ? b.tags.map(t => `<span class="book-tag-pill">#${escapeHtml(t)}</span>`).join('')
+            ? b.tags.map(t => {
+                const isTagActive = activeFilterMode === 'TAGS' && selectedFilterTags.includes(t);
+                return `<span class="book-tag-pill ${isTagActive ? 'is-filtered' : ''}" data-tag="${escapeHtml(t)}" title="點擊過濾此標籤">#${escapeHtml(t)}</span>`;
+              }).join('')
             : '';
 
           const tagsRowHtml = (hasSeries || hasTags)
-            ? `<div class="book-card-tags" onclick="openTagModal('${b.id}')" title="點擊設定原作/CP分類">${seriesHtml}${tagsHtml}</div>`
+            ? `<div class="book-card-tags" data-book-id="${b.id}" title="點擊徽章快速過濾，點擊空白處編輯分類">${seriesHtml}${tagsHtml}</div>`
             : '';
 
           card.innerHTML = `
@@ -1768,6 +1804,27 @@
             </div>
             ${hasPreface ? `<div id="${prefacePanelId}" class="meta-details">${b.prefaceHtml}</div>` : ''}
           `;
+
+          // 綁定第三行點擊事件：點到系列徽章過濾系列、點到 #Tag 過濾標籤、點空白處開啟編輯視窗
+          const tagsRowEl = card.querySelector('.book-card-tags');
+          if (tagsRowEl) {
+            tagsRowEl.addEventListener('click', (e) => {
+              const seriesEl = e.target.closest('.book-series-pill');
+              if (seriesEl) {
+                e.stopPropagation();
+                selectSeriesFilter(seriesEl.getAttribute('data-series'));
+                return;
+              }
+              const tagEl = e.target.closest('.book-tag-pill');
+              if (tagEl) {
+                e.stopPropagation();
+                quickFilterByTag(tagEl.getAttribute('data-tag'));
+                return;
+              }
+              openTagModal(b.id);
+            });
+          }
+
           listContainer.appendChild(card);
         });
       };
