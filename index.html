@@ -264,7 +264,7 @@
       background: var(--note-bg);
       opacity: 1;
     }
-    /* 獨立下移一行的系列與標籤列 */
+    /* 獨立下移一行的系列與標籤列（空白處點擊進入閱讀） */
     .book-card-tags {
       display: flex;
       flex-wrap: wrap;
@@ -1132,7 +1132,7 @@
     // 格式化書架上「作者 · chs. n」的章節顯示文字：未完結顯示 chs. n/?（或 n/m），完結 n/n 則只顯示 chs. n
     function formatChapterCountDisplay(book) {
       const totalChapters = book.chapters ? book.chapters.length : 1;
-      const stat = book.chapterStat; // 例如 "3/?" 或 "5/5" 或 "4/10"
+      const stat = book.chapterStat;
       if (stat && stat.includes('/')) {
         const parts = stat.split('/');
         const currentStr = parts[0].trim();
@@ -1425,7 +1425,7 @@
       };
     }
 
-    // 點擊作者或標籤列空白處開啟單本書的分類設定視窗
+    // 點擊作者開啟單本書的分類設定視窗
     function openTagModal(bookId) {
       getBook(bookId, (book) => {
         if (!book) return;
@@ -1835,7 +1835,7 @@
             : '';
 
           const tagsRowHtml = (hasSeries || hasTags)
-            ? `<div class="book-card-tags" data-book-id="${b.id}" title="點擊徽章快速過濾，點擊空白處編輯分類">${seriesHtml}${tagsHtml}</div>`
+            ? `<div class="book-card-tags" data-book-id="${b.id}" title="點擊徽章快速過濾，點擊空白處進入閱讀">${seriesHtml}${tagsHtml}</div>`
             : '';
 
           card.innerHTML = `
@@ -1865,6 +1865,7 @@
             ${hasPreface ? `<div id="${prefacePanelId}" class="meta-details">${b.prefaceHtml}</div>` : ''}
           `;
 
+          // 點到系列徽章過濾系列、點到 #Tag 過濾標籤、點第三行空白處直接進入書文閱讀
           const tagsRowEl = card.querySelector('.book-card-tags');
           if (tagsRowEl) {
             tagsRowEl.addEventListener('click', (e) => {
@@ -1880,7 +1881,7 @@
                 quickFilterByTag(tagEl.getAttribute('data-tag'));
                 return;
               }
-              openTagModal(b.id);
+              openReader(b.id);
             });
           }
 
